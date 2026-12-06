@@ -187,13 +187,13 @@ function FA.NewNES(bytes, n)
   end
 
   -- Runs one full frame (262 scanlines). render=false skips pixel work for frame skipping
-  -- but still evaluates sprite 0 so games that wait on it keep correct timing.
+  -- but still draws lines with sprite 0 so games that wait on its hit keep correct timing.
   function nes.frame(render)
     local scan = mapper.scanline
     for y = 0, 239 do
       curLine = y
       if ppu.renderingEnabled() then
-        ppu.renderLine(y)
+        ppu.renderLine(y, render)
         if scan then scan(y) end
       elseif render ~= false then
         ppu.blankLine(y)
@@ -238,6 +238,7 @@ function FA.NewNES(bytes, n)
     for i = 0, prgRamSize - 1 do prgRam[i] = st.prgRam[i] or 0 end
     if st.chrRam and mapper.chrWritable then
       for i = 0, mapper.chrRamSize - 1 do mapper.chr[mapper.chrRamBase + i] = st.chrRam[i] or 0 end
+      if ppu.chrChanged then ppu.chrChanged() end
     end
     mapper.setState(st.mapper)
     if st.apu then apu.setState(st.apu) end

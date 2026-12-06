@@ -1,6 +1,6 @@
 # Writes the sound CPU's state as a standard .spc file (for reference players such as libgme),
 # taken just after the game has uploaded its sound program and started it.
-# usage: python3 snes/spc_dump.py game.sfc out.spc [extra frames after start]
+# usage: python3 snestools/spc_dump.py game.sfc out.spc [extra frames after start]
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from run_rom import machine

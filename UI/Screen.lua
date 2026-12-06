@@ -125,15 +125,21 @@ function FA.NewScreen(parent)
   end
 
   -- Draw every dirty strip. In fast mode only even scanlines are drawn, at double height.
+  -- only rows the PPU flagged are looked at (most rows don't change from one frame to the next)
   function scr.draw(ppu)
-    local fb, dirty = ppu.fb, ppu.dirty
+    local fb, dirty, dirtyRow = ppu.fb, ppu.dirty, ppu.dirtyRow
     local h = fast and 2 or 1
     local count = 0
-    for s = 0, rows * 32 - 1 do
-      if dirty[s] then
-        dirty[s] = false
-        if not fast or floor(s / 32) % 2 == 0 then
-          drawStrip(fb, s, h); count = count + 1
+    for y = 0, rows - 1 do
+      if not dirtyRow or dirtyRow[y] then
+        if dirtyRow then dirtyRow[y] = false end
+        local s0 = y * 32
+        local skip = fast and y % 2 == 1
+        for s = s0, s0 + 31 do
+          if dirty[s] then
+            dirty[s] = false
+            if not skip then drawStrip(fb, s, h); count = count + 1 end
+          end
         end
       end
     end

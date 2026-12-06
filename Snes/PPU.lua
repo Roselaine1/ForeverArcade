@@ -82,10 +82,11 @@ function FA.NewSnesPPU()
   end
 
   local lines = 224
-  local fb, dirty = {}, {}
+  local fb, dirty, dirtyRow = {}, {}, {}
   for i = 0, 256 * 239 - 1 do fb[i] = -1 end
   for i = 0, 32 * 239 - 1 do dirty[i] = true end
-  ppu.fb, ppu.dirty = fb, dirty
+  for i = 0, 238 do dirtyRow[i] = true end
+  ppu.fb, ppu.dirty, ppu.dirtyRow = fb, dirty, dirtyRow
   local lineSig, lineMem = {}, {}
   ppu.rendered, ppu.skipped = 0, 0
 
@@ -626,7 +627,7 @@ function FA.NewSnesPPU()
       for s = 0, 31 do
         local changed = false
         for x = s * 8, s * 8 + 7 do if fb[base + x] ~= 0 then fb[base + x] = 0; changed = true end end
-        if changed then dirty[row * 32 + s] = true end
+        if changed then dirty[row * 32 + s] = true; dirtyRow[row] = true end
       end
       return
     end
@@ -681,7 +682,7 @@ function FA.NewSnesPPU()
           local i = base + x
           if fb[i] ~= col then fb[i] = col; changed = true end
         end
-        if changed then dirty[dbase + s] = true end
+        if changed then dirty[dbase + s] = true; dirtyRow[row] = true end
       end
       return
     end
@@ -718,7 +719,7 @@ function FA.NewSnesPPU()
         local i = base + x
         if fb[i] ~= col then fb[i] = col; changed = true end
       end
-      if changed then dirty[dbase + s] = true end
+      if changed then dirty[dbase + s] = true; dirtyRow[row] = true end
     end
   end
   ppu.renderLine = renderLine
@@ -729,6 +730,7 @@ function FA.NewSnesPPU()
   function ppu.invalidate()
     for i = 0, 256 * 239 - 1 do fb[i] = -1 end
     for i = 0, 32 * 239 - 1 do dirty[i] = true end
+    for i = 0, 238 do dirtyRow[i] = true end
     for k in pairs(lineSig) do lineSig[k] = nil end
   end
   function ppu.getState()

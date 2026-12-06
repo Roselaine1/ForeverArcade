@@ -6,13 +6,12 @@ of it. Everything needed to rebuild and re-test the addon is here. See also `CLA
 ## Layout
 The addon's files sit at the top of the repo, so a GitHub Desktop clone into
 `_forever_\Interface\AddOns\ForeverArcade` is a working install. The dev folders (`tests/`, `tools/`,
-`snes/`, `spike/`, `converter/`) and `DEVNOTES.md`, `README.md`, `CLAUDE.md`, `.github/` sit alongside
+`snestools/`, `spike/`, `converter/`) and `DEVNOTES.md`, `README.md`, `CLAUDE.md`, `.github/` sit alongside
 them; `.gitattributes` marks those `export-ignore`, so the release zip that
 `.github/workflows/release.yml` builds with `git archive` (on every push to main that changes the
 addon) holds only what players need. Dev scripts find the addon at the repo root (`tests/luaenv.py`
-`ROOT`, `tests/test_wow.py` `ADDON`, `snes/run_rom.py` `A`). `Snes/` (addon) and `snes/` (dev
-scripts) differ only in case: on Windows and macOS they end up as one folder, which works because no
-file names clash; keep it that way.
+`ROOT`, `tests/test_wow.py` `ADDON`, `snestools/run_rom.py` `A`). The SNES dev scripts live in
+`snestools/` (not `snes/`, which Windows would merge with the addon's `Snes/` folder).
 - Addon (repo root, what players install):
   - `ForeverArcade.toc`: `## Version:` is bumped by the release workflow when a version is already out.
   - `Core/Bits.lua`: 8-bit AND/OR/XOR lookup tables (WoW's Lua 5.1 has no fast bit ops).
@@ -61,7 +60,7 @@ file names clash; keep it that way.
     next to the .bat, then in the .bat's own folder, then on the Desktop; its addon copy runs in one
     parenthesised block so overwriting the running .bat is harmless.
   - `README.txt` (player readme) and `LICENSE` ship in the release zip too.
-- Dev folders (not in the release zip): `tests/`, `tools/`, `snes/` (SNES test scripts), `spike/`
+- Dev folders (not in the release zip): `tests/`, `tools/`, `snestools/` (SNES test scripts), `spike/`
   (early speed experiments), `converter/` (sources inlined into the converter page).
 - Data addon format: `ForeverArcade_<Slug>/` with a LoadOnDemand TOC (`X-FA-Game`, `X-FA-Id` =
   CRC32 of the file, `X-FA-System` = NES or SNES; missing means NES) and `rom.lua` setting
@@ -85,21 +84,40 @@ PLAYER_REGEN_DISABLED).
     python3 tests/test_wow.py /tmp/fa_addons   # mocked WoW client end to end (NES + SNES)
 SNES (public test material only):
     git clone --depth 1 https://github.com/PeterLemon/SNES.git ../snes-tests  # krom's test ROMs + reference PNGs
-    python3 snes/batch_png.py ../snes-tests/PPU 150        # pixel match vs reference screenshots
-    python3 snes/batch_png.py ../snes-tests/CPUTest/CPU 150
-    python3 snes/final_frame.py 2500 ../snes-tests/CPUTest/SPC700/*/*.sfc   # SPC700 tests run to the end
-    python3 snes/best_frame.py 700 <animated test.sfc>   # best frame for animated demos
-    python3 snes/input_scan.py <test.sfc> R 140          # hold a button (controller-driven demos)
-    python3 snes/test_sst.py; python3 snes/test_spc.py  # SingleStepTests 65816 / SPC700 (fetch_sst.sh)
-    python3 snes/notes.py <game.sfc> 10                 # sound-chip note events
+    python3 snestools/batch_png.py ../snes-tests/PPU 150        # pixel match vs reference screenshots
+    python3 snestools/batch_png.py ../snes-tests/CPUTest/CPU 150
+    python3 snestools/final_frame.py 2500 ../snes-tests/CPUTest/SPC700/*/*.sfc   # SPC700 tests run to the end
+    python3 snestools/best_frame.py 700 <animated test.sfc>   # best frame for animated demos
+    python3 snestools/input_scan.py <test.sfc> R 140          # hold a button (controller-driven demos)
+    python3 snestools/test_sst.py; python3 snestools/test_spc.py  # SingleStepTests 65816 / SPC700 (fetch_sst.sh)
+    python3 snestools/notes.py <game.sfc> 10                 # sound-chip note events
     python3 tests/test_snes_sound.py /tmp/fa_snd_games Twinkle 40 /tmp/mix.wav   # converted SPC700 demos
-    python3 snes/spc_dump.py <game.sfc> /tmp/x.spc && ffmpeg -f libgme -sample_rate 32000 -i /tmp/x.spc -t 40 -ac 1 /tmp/ref.wav
+    python3 snestools/spc_dump.py <game.sfc> /tmp/x.spc && ffmpeg -f libgme -sample_rate 32000 -i /tmp/x.spc -t 40 -ac 1 /tmp/ref.wav
     python3 tests/cmp_audio.py /tmp/mix.wav /tmp/ref.wav
     python3 tests/test_snes_audio_unit.py; python3 tests/test_converter_page.py <rom> <ForeverArcade.lua>
     cd snes && python3 run_diff.py 200                 # recompiler vs single-step, random programs
 Run these from the repo root. Set `NES_TEST_ROMS` if the test ROMs live elsewhere. Only use public
 test ROMs/homebrew in tests, keep them outside the repo, and never commit ROMs, reference PNGs or
 converted game folders.
+
+## NES speed (1.6.0)
+Measured in plain Lua 5.1 on public homebrew (tests/nes_profile.py), per emulated frame:
+- Graphics was the big cost (about 10 ms of 14). Now:
+  - Line cache: a line whose inputs match last frame's (v and fine x at the line start, control and
+    mask bits, per-row versions of the nametable rows and attribute bytes it reads, palette / CHR-RAM /
+    mapping versions, the 8 CHR bank offsets, and the exact sprites on it with per-sprite versions) is
+    not redrawn; its sprite-0 hit is replayed. Off for mappers with PPU hooks (MMC2/4/5 latch,
+    separate BG/sprite CHR, ExRAM attributes) and for nametables outside CIRAM.
+    `tests/test_line_cache.py` runs ~80 ROMs with the cache on and off (and frame skips) and
+    requires identical pictures and CPU state.
+  - Decoded tile rows (`ROWS[chrIndex * 8 + palette]`), unchecked 8-pixel copies for fully visible
+    tiles, sprite compose only over pixels sprites touched, 8-pixel commit compares.
+  - Sprites bucketed by line when OAM changes (OAM DMA only bumps versions for bytes that differ).
+  - Frame skip (`frame(false)`) skips pixel work except lines with sprite 0 on them.
+  - Result: static screens 14 ms -> 4-5 ms; scrolling games 15 ms -> 10 ms. The CPU (about 3.5 ms)
+    is now the larger part for static screens.
+- WoW side: both PPUs flag changed rows (`ppu.dirtyRow`), so `Screen.draw` looks at those rows only
+  instead of all 7680 strips every frame.
 
 ## NES status (1.3.0, unchanged in 1.4.0)
 - CPU: nestest 100%, blargg instr_test-v5 official_only: all 16 pass. instr_misc dummy reads: fails.
@@ -174,7 +192,7 @@ WoW plays only pre-existing .ogg/.mp3 files (PlaySoundFile, StopSound(handle, fa
   scale 4/N. Verified with libvorbis (libsndfile and ffmpeg) and ffmpeg's own decoder: exact
   length, unity gain, 30-35 dB SNR on tones.
 - Verification: `tests/test_snes_sound.py` (learn -> SavedVariables -> node pack build -> play
-  with the pack in the mocked client -> mixdown WAV), `snes/spc_dump.py` (sound CPU state as a
+  with the pack in the mocked client -> mixdown WAV), `snestools/spc_dump.py` (sound CPU state as a
   standard .spc after the game uploads its driver) rendered by libgme at 32 kHz
   (`ffmpeg -f libgme -sample_rate 32000`; the default 44.1 kHz path speeds songs up ~0.25%), then
   `tests/cmp_audio.py`. krom's Twinkle / ItaloTest: every note onset within 30 ms of the reference
