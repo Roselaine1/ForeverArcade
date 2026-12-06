@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+# Your own games and what's made from them: converted on your PC, never uploaded
+ForeverArcade_*/
+*.nes
+*.sfc
+*.smc
+*.swc
+*.fig
+*.spc
+ForeverArcade_Transfer/
+*.zip
+# public test ROMs and reference pictures belong next to the repo, not inside it
+/nes-test-roms/
+/snes-tests/

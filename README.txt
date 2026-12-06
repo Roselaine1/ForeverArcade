@@ -1,0 +1,112 @@
+FOREVER ARCADE 1.5.0 - an NES and SNES emulator for WoW: Forever
+by Rose Laine
+
+INSTALL
+1. Copy the "ForeverArcade" folder into your Forever addons folder, usually:
+   C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns
+2. Open "ForeverArcade ROM Converter.html" inside the ForeverArcade folder (double-click;
+   it runs in your browser, offline). Choose your .nes, .sfc or .smc files and click
+   "Download addon zip".
+3. Unzip that download into the same AddOns folder. Each game becomes its own
+   ForeverArcade_<Name> folder.
+4. Restart WoW (new addons need a full restart, not /reload).
+5. Type /arcade or click the gear button on the minimap, then pick a game.
+
+PLAYING
+Click the game screen to give it the keyboard. Esc gives the keyboard back to WoW.
+Entering combat also gives it back automatically.
+  D-pad    Arrow keys or W A S D
+  A        X, K or Space
+  B        Z or J
+  Start    Enter
+  Select   Right Shift or Backspace
+Controller: type /arcade gamepad once (turns on WoW's controller support), click the
+game screen, then use the d-pad or left stick, B/A, Start (Menu) and Select (Back).
+Two players: press 2P. Player 2 uses the arrow keys plus numpad 1 (B), 2 (A), 3 (Start)
+and 0 (Select); player 1 keeps W A S D. Change with /arcade bind2 <BUTTON> <KEY>.
+Light gun (Duck Hunt, Hogan's Alley...): press Zapper, aim with the mouse over the screen
+and click to shoot. It's remembered per game.
+Change a control:  /arcade bind A L     (makes L the A button)
+Show controls:     /arcade binds        Reset: /arcade resetbinds
+
+SNES CONTROLS
+  D-pad    Arrow keys or W A S D
+  B / A    Z or J  /  X or K
+  Y / X    C or U  /  V or I
+  L / R    Q  /  E
+  Start    Enter          Select   Right Shift or Backspace
+Controller (Xbox-style labels): A is SNES B, B is SNES A, X is SNES Y, Y is SNES X, so the
+buttons sit where they do on a SNES pad. Shoulders and triggers = L/R, Menu = Start,
+Back = Select.
+Two players: player 2 uses the arrow keys plus numpad 1 (B), 2 (A), 4 (Y), 5 (X),
+7 (L), 9 (R), 3 (Start) and 0 (Select).
+NES and SNES keep separate controls. /arcade bind and /arcade binds work on the system
+of the game that's running.
+
+Buttons under the screen:
+  Games  your library        Pause/Resume
+  Reset  console reset       Save / Load   one save state per game, kept between sessions
+  Fast   draws every other line; use it if a game runs slowly
+  - / +  window size        Mute   sound on/off (also /arcade sound)
+Battery saves (games that save on the cartridge) are kept automatically.
+The line under the buttons shows the speed (100% = full speed).
+
+SNES SOUND (SOUND PACKS)
+WoW can only play sound files that were already there when it started, so SNES music
+is made in two steps. Each game gets its own sound pack:
+1. Play the game with Forever Arcade. Every note the console's sound chip plays (the
+   game's own instrument samples, pitch, volume, echo, note length) is learned as you
+   go. A song is learned once you've heard it.
+2. Type /reload (or log out) so WoW saves what was learned. Open "ForeverArcade ROM
+   Converter.html", and under "Sound packs" choose ForeverArcade.lua from
+   World of Warcraft\_forever_\WTF\Account\<your account>\SavedVariables.
+   Click "Make sound packs" and unzip the download into your AddOns folder.
+3. Restart WoW. The game now plays its music and sound effects.
+Notes the pack doesn't have yet are silent and keep being learned; rebuild the pack
+whenever you like (unzipping over the old one replaces it). /arcade soundpack shows
+how many learned notes the pack covers; /arcade forgetsound clears a game's notes.
+
+MOVING TO ANOTHER PC
+Close WoW, run "ForeverArcade Transfer.bat" (in your AddOns\ForeverArcade folder) and
+choose 1 (Export). It makes a ForeverArcade_Transfer folder on your Desktop, with a copy
+of the .bat inside. Copy that folder to the other PC (USB stick, OneDrive, anything),
+run the .bat inside it there and choose 2 (Import). It copies the addon, your converted
+games, sound packs and saves. The .bat is plain Windows commands: open it in Notepad to
+see everything it does.
+
+SUPPORTED NES CARTRIDGES (62 mapper types)
+Nintendo: NROM, MMC1, UxROM, CNROM, MMC2, MMC3, MMC4, MMC5, AxROM, BNROM, CPROM, TxSROM, TQROM
+Konami: VRC1, VRC2, VRC3, VRC4, VRC6, VRC7      Namco: 108/109/118/129/3425, 163, 175/340
+Sunsoft: 1, 2, 3, 4, FME-7/5B                   Bandai FCG, Jaleco SS88006, JF-11/14, mapper 87
+Irem G-101, H3001, TAM-S1, 78                   Taito TC0190, TC0690, X1-005, X1-017
+Tengen RAMBO-1, Color Dreams, GxROM, Camerica, AVE NINA, and a few more.
+That covers nearly all US releases and most Japanese Famicom cartridges. The converter
+tells you if a file uses something else.
+
+SUPPORTED SNES CARTRIDGES
+LoROM, HiROM and ExHiROM games, with or without battery saves, 60 Hz and 50 Hz (PAL).
+All graphics modes 0-7 including Mode 7, hi-res (512 wide is blended to 256), interlace,
+mosaic, windows, colour math and HDMA effects. Copier headers (.smc) are removed for you.
+Not yet: cartridges with an extra chip (Super FX, SA-1, DSP-1, S-DD1, CX4, SPC7110 and
+others). The converter tells you when a game needs one.
+
+KNOWN LIMITS
+- Sound is rebuilt from pre-recorded tones because WoW can't generate audio: melodies,
+  bass and noise drums play. Sampled sounds (DPCM) are replaced by generic kick, snare
+  and hat hits (/arcade drums turns them off), sampled voices are silent, the extra sound
+  chips in some Japanese cartridges are silent, and fast effects can sound a little stepped.
+  Volume follows your WoW master volume.
+- SNES sound needs a sound pack (see above). Music plays in mono (no left/right
+  panning), echo and reverb are included, volume is in 3 dB steps, the noise generator
+  restarts with each note, and pitch-modulation effects play without the modulation.
+  Very long notes, slides and fades switch between pre-made pieces, which can be heard
+  as a small step now and then.
+- SNES speed depends on the game and your PC. Busy full-screen effects (rotating Mode 7
+  floors, wavy photos) cost the most and may drop below full speed. Press Fast if so.
+- Famicom Disk System games (.fds) aren't supported.
+- Speed depends on your PC. If a game runs slowly, press Fast.
+- A few rare hardware tricks (exact MMC3 IRQ timing, CPU dummy reads, mid-scanline
+  palette effects) aren't emulated, so a handful of games may show glitches.
+
+The ForeverArcade folder contains no game data. Your converted game addons do, so
+keep those to yourself.

@@ -1,0 +1,76 @@
+name: Release
+
+# Every push to main that changes the addon publishes a new release by itself.
+# If the "## Version:" line wasn't changed, the last number is bumped automatically
+# (1.4.2 -> 1.4.3) and written back to the .toc. Change it yourself for bigger jumps.
+# Pushes that only touch the README, tests or tools don't release anything.
+# To hold one push back, put [skip release] in its commit message.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
+    runs-on: ubuntu-latest
+    env:
+      ADDON: ForeverArcade     # addon folder name, same as the .toc name
+      SOURCE: .   # folder in this repo that holds the .toc ("." = the top)
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Release if the addon changed
+        run: |
+          set -euo pipefail
+          tree() { if [ "$SOURCE" = "." ]; then echo "$1"; else echo "$1:$SOURCE"; fi; }
+          unpack() { rm -rf "$2"; mkdir -p "$2"; git archive --format=tar "$(tree "$1")" | tar -x -C "$2"; }
+          toc="$SOURCE/$ADDON.toc"
+          version() { grep -m1 -i '^## Version:' "$toc" | sed 's/^## [Vv]ersion:[[:space:]]*//' | tr -d '\r[:space:]'; }
+
+          last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          if [ -n "$last" ]; then
+            unpack "$last" /tmp/old; unpack HEAD /tmp/new
+            if diff -rq /tmp/old /tmp/new >/dev/null; then
+              echo "The addon is unchanged since $last, nothing to release."; exit 0
+            fi
+          fi
+
+          ver=$(version)
+          if [ -z "$ver" ]; then echo "No '## Version:' line in $toc"; exit 1; fi
+          if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; then
+            if [[ "$ver" =~ ^(.*\.)?([0-9]+)$ ]]; then new="${BASH_REMATCH[1]}$((BASH_REMATCH[2] + 1))"; else new="$ver.1"; fi
+            echo "v$ver is already out, bumping to $new"
+            for t in "$SOURCE"/*.toc; do
+              sed -i -E "s/^(## [Vv]ersion:[[:space:]]*)[^\r]*/\1$new/" "$t"
+            done
+            git config user.name "github-actions[bot]"
+            git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+            git commit -qam "Version $new [skip ci]"
+            for attempt in 1 2 3; do
+              git push origin HEAD:main && break
+              git pull --rebase -q origin main
+            done
+            ver="$new"
+          fi
+
+          iface=$(grep -m1 -i '^## Interface:' "$toc" | sed 's/^## [Ii]nterface:[[:space:]]*//' | tr -d '\r' | cut -d, -f1 | tr -d '[:space:]')
+          zip="$ADDON-v$ver.zip"
+          git archive --format=zip --prefix="$ADDON/" -o "$zip" "$(tree HEAD)"
+          # release.json lets addon managers such as WowUp read the version and client.
+          printf '{"releases":[{"name":"%s","version":"v%s","filename":"%s","nolib":false,"metadata":[{"flavor":"mainline","interface":%s}]}]}\n' \
+            "$ADDON" "$ver" "$zip" "${iface:-16001}" > release.json
+          files=("$zip" release.json)
+          gh release create "v$ver" "${files[@]}" --title "$ADDON $ver" --generate-notes --target "$(git rev-parse HEAD)"

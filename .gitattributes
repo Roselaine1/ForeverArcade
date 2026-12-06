@@ -1,0 +1,15 @@
+# Windows CMD needs CRLF line endings in .bat files
+*.bat text eol=crlf
+
+# Left out of the release zip players download
+/.github export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/README.md export-ignore
+/CLAUDE.md export-ignore
+/DEVNOTES.md export-ignore
+/tests export-ignore
+/tools export-ignore
+/snes export-ignore
+/spike export-ignore
+/converter export-ignore

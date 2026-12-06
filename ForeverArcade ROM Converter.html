@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forever Arcade ROM Converter</title>
+<style>
+  :root { --bg:#14161b; --panel:#1d2027; --line:#2c303a; --text:#e8e6e1; --dim:#9aa0ab; --accent:#66ccff; --bad:#ff7a6b; --ok:#7bd88f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:760px; margin:40px auto; padding:0 20px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.lead { color:var(--dim); margin:0 0 24px; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:32px; text-align:center; background:var(--panel); cursor:pointer; }
+  .drop.over { border-color:var(--accent); }
+  .drop strong { color:var(--accent); }
+  table { width:100%; border-collapse:collapse; margin:20px 0; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--dim); font-weight:500; font-size:13px; }
+  td input { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:5px; padding:5px 7px; font:inherit; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+  button { background:var(--accent); color:#0b1a24; border:0; border-radius:6px; padding:10px 18px; font:600 15px system-ui, sans-serif; cursor:pointer; }
+  button:disabled { opacity:.4; cursor:default; }
+  ol { color:var(--dim); padding-left:20px; } ol b { color:var(--text); }
+  code { background:var(--panel); padding:1px 5px; border-radius:4px; }
+  .note { color:var(--dim); font-size:13px; margin-top:28px; }
+  h2 { font-size:18px; margin:48px 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Forever Arcade ROM Converter</h1>
+  <p class="lead">Turns your own NES and SNES game files (.nes, .sfc, .smc) into addons Forever Arcade can play. Everything happens on this computer; nothing is uploaded.</p>
+
+  <label class="drop" id="drop">
+    <input type="file" id="files" accept=".nes,.sfc,.smc,.swc,.fig" multiple hidden>
+    <strong>Choose game files</strong> (.nes, .sfc, .smc) or drop them here
+  </label>
+
+  <table id="table" hidden>
+    <thead><tr><th>Name in the game list</th><th>Cartridge</th><th>Size</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p><button id="go" disabled>Download addon zip</button></p>
+
+  <ol>
+    <li>Unzip the download into your Forever addons folder, usually <code>C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns</code>. Each game becomes its own <code>ForeverArcade_…</code> folder next to <code>ForeverArcade</code>.</li>
+    <li><b>Restart WoW</b> (new addons need a full restart, not /reload).</li>
+    <li>Type <code>/arcade</code> or click the minimap button, then pick your game.</li>
+  </ol>
+  <p class="note">Cartridges with extra chips (Super FX, SA-1, DSP-1 and others) aren't supported yet; the list above says which. The zip contains data from the files you chose, so keep it to yourself rather than posting it alongside the addon.</p>
+
+  <h2>Sound packs for SNES games</h2>
+  <p class="lead">WoW can only play sound files that are already on disk, so SNES games learn their music while you play: every note the console's sound chip plays is written to Forever Arcade's saved settings. This turns those notes into a sound pack addon.</p>
+  <ol>
+    <li>Play the game for a while (each song you hear gets learned), then type <code>/reload</code> or log out so WoW saves it.</li>
+    <li>Choose <code>ForeverArcade.lua</code> from <code>World of Warcraft\_forever_\WTF\Account\&lt;your account&gt;\SavedVariables</code>.</li>
+    <li>Unzip the download into the AddOns folder and restart WoW. Rebuild the pack any time to add notes learned since.</li>
+  </ol>
+  <label class="drop" id="svdrop">
+    <input type="file" id="svfile" accept=".lua" hidden>
+    <strong>Choose ForeverArcade.lua</strong> or drop it here
+  </label>
+  <table id="svtable" hidden>
+    <thead><tr><th>Game</th><th>Notes learned</th><th>Instruments</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p><button id="svgo" disabled>Make sound packs</button> <span id="svprog" class="note"></span></p>
+  <p class="note">Sound packs are made from your games' own instrument samples, so keep them with your games rather than posting them.</p>
+</main>
+<script>
+// BEGIN CORE (pure functions, also used by the automated tests)
+const FA_SUPPORTED = {"0": "NROM", "1": "MMC1", "2": "UxROM", "3": "CNROM", "4": "MMC3", "5": "MMC5", "7": "AxROM", "9": "MMC2", "10": "MMC4", "11": "Color Dreams", "13": "CPROM", "16": "Bandai FCG", "18": "Jaleco SS88006", "19": "Namco 163", "21": "Konami VRC2/VRC4", "22": "Konami VRC2/VRC4", "23": "Konami VRC2/VRC4", "24": "Konami VRC6", "25": "Konami VRC2/VRC4", "26": "Konami VRC6", "32": "Irem G-101", "33": "Taito TC0190", "34": "BNROM / NINA-001", "38": "Bit Corp. (38)", "48": "Taito TC0690", "64": "RAMBO-1", "65": "Irem H3001", "66": "GxROM", "67": "Sunsoft-3", "68": "Sunsoft-4", "69": "Sunsoft FME-7", "70": "Bandai (70)", "71": "Camerica", "73": "Konami VRC3", "75": "Konami VRC1", "76": "Namco 109", "78": "Irem / Jaleco (78)", "79": "AVE NINA-03/06", "80": "Taito X1-005", "82": "Taito X1-017", "85": "Konami VRC7", "87": "Jaleco/Konami (87)", "88": "Namco 118", "89": "Sunsoft-2 (89)", "93": "Sunsoft-2 (93)", "94": "Capcom (94)", "95": "Namco 3425", "97": "Irem TAM-S1", "113": "AVE NINA-03/06", "118": "TxSROM", "119": "TQROM", "140": "Jaleco JF-11/14", "152": "Bandai (152)", "154": "Namco 129 (Devil Man)", "159": "Bandai FCG", "180": "Nichibutsu (180)", "184": "Sunsoft-1", "185": "CNROM (protected)", "206": "Namco 108 / DxROM", "207": "Taito X1-005", "210": "Namco 163", "232": "Camerica Quattro"};
+
+const FA_SNES_CHIPS = {"3": "DSP-1", "4": "DSP-1", "5": "DSP-1", "19": "Super FX", "20": "Super FX", "21": "Super FX", "26": "Super FX", "37": "OBC1", "51": "SA-1", "52": "SA-1", "53": "SA-1", "54": "SA-1", "67": "S-DD1", "69": "S-DD1", "85": "S-RTC", "227": "Super Game Boy", "243": "CX4", "245": "SPC7110", "246": "ST010", "249": "SPC7110"};
+
+function faParseNes(bytes) {
+  let mapper = (bytes[6] >> 4) | (bytes[7] & 0xF0);
+  if ((bytes[12] | bytes[13] | bytes[14] | bytes[15]) && ((bytes[7] >> 2) & 3) !== 2) mapper = bytes[6] >> 4;
+  const prg = bytes[4] * 16384, chr = bytes[5] * 8192, trainer = (bytes[6] & 4) ? 512 : 0;
+  if (bytes.length < 16 + trainer + prg + chr) return { error: 'File is truncated' };
+  return { system: 'NES', data: bytes, mapper, prg, chr, supported: mapper in FA_SUPPORTED,
+           mapperName: FA_SUPPORTED[mapper] || ('mapper ' + mapper) };
+}
+
+// SNES: drop a 512-byte copier header, then find the internal header (same scoring as Snes/SNES.lua).
+function faParseSnes(bytes) {
+  let data = bytes;
+  if (data.length % 1024 === 512) data = data.subarray(512);
+  if (data.length < 0x8000) return { error: 'Not a game file this converter knows' };
+  let best = null, bestScore = -1;
+  for (const [h, kind] of [[0x7FC0, 'LoROM'], [0xFFC0, 'HiROM'], [0x40FFC0, 'ExHiROM']]) {
+    if (h + 0x40 > data.length) continue;
+    let score = 0;
+    const mode = data[h + 0x15];
+    const csum = data[h + 0x1E] | (data[h + 0x1F] << 8), comp = data[h + 0x1C] | (data[h + 0x1D] << 8);
+    if (csum + comp === 0xFFFF) score += 4;
+    const m = mode & 15;
+    if ((kind === 'LoROM' && m === 0) || (kind === 'HiROM' && m === 1) || (kind === 'ExHiROM' && m === 5)) score += 3;
+    if (mode >= 0x20 && mode <= 0x3F) score += 1;
+    const reset = data[h + 0x3C] | (data[h + 0x3D] << 8);
+    if (reset >= 0x8000) score += 2;
+    let printable = 0;
+    for (let i = 0; i <= 20; i++) { const c = data[h + i]; if (c >= 32 && c < 127) printable++; }
+    if (printable >= 18) score += 1;
+    const op = data[(h - h % 0x10000) + (reset % 0x8000) + (kind === 'LoROM' ? 0 : 0x8000)];
+    if ([0x78, 0x18, 0x4C, 0x5C, 0x9C, 0xC2, 0xE2].includes(op)) score += 2;
+    if (score > bestScore) { best = [h, kind]; bestScore = score; }
+  }
+  if (!best || bestScore < 5) return { error: 'Not a game file this converter knows' };
+  const [h, kind] = best;
+  let title = '';
+  for (let i = 0; i <= 20; i++) { const c = data[h + i]; title += (c >= 32 && c < 127) ? String.fromCharCode(c) : ' '; }
+  const chip = data[h + 0x16], sramK = data[h + 0x18], region = data[h + 0x19];
+  const chipName = FA_SNES_CHIPS[chip];
+  const battery = [2, 5, 6].includes(chip & 15) && sramK > 0 && sramK <= 8;
+  const pal = region >= 2 && region <= 12;
+  return { system: 'SNES', data, mapping: kind, title: title.trim(), chip, supported: !chipName,
+           mapperName: 'SNES ' + kind + (battery ? ', battery save' : '') + (pal ? ', PAL' : '') +
+                       (chipName ? ' (' + chipName + ' chip)' : '') };
+}
+
+// Works out the system from the file's contents (iNES magic) or else treats it as a SNES cartridge.
+function faParse(bytes) {
+  if (bytes.length >= 16 && bytes[0] === 0x4E && bytes[1] === 0x45 && bytes[2] === 0x53 && bytes[3] === 0x1A)
+    return faParseNes(bytes);
+  if (bytes.length >= 4 && bytes[0] === 0x4E && bytes[1] === 0x45 && bytes[2] === 0x53) return { error: "This .nes file's header is damaged" };
+  return faParseSnes(bytes);
+}
+
+const FA_CRC_TABLE = (() => { const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t; })();
+function faCrc32(bytes) { let c = 0xFFFFFFFF; for (let i = 0; i < bytes.length; i++) c = FA_CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+function faTitleFromFile(name) {
+  return name.replace(/\.(nes|sfc|smc|swc|fig)$/i, '').replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').replace(/[_]+/g, ' ').trim() || 'Game';
+}
+function faCleanTitle(t) { return t.replace(/[\r\n|"\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Game'; }
+function faSlug(t) { return t.replace(/[^A-Za-z0-9]+/g, '').slice(0, 40) || 'Game'; }
+
+// Lua string literal; escapes use the fewest digits unless a digit follows (keeps big ROMs smaller).
+function faLuaString(bytes, start, end) {
+  const out = ['"'];
+  for (let i = start; i < end; i++) {
+    const b = bytes[i];
+    if (b >= 32 && b <= 126 && b !== 34 && b !== 92) out.push(String.fromCharCode(b));
+    else {
+      const nx = i + 1 < end ? bytes[i + 1] : 0;
+      out.push('\\' + (nx >= 48 && nx <= 57 ? String(b).padStart(3, '0') : String(b)));
+    }
+  }
+  out.push('"');
+  return out.join('');
+}
+
+// Returns [{path, data(Uint8Array)}] for one game's data addon.
+function faGameFiles(bytes, title, usedFolders, system) {
+  system = system || 'NES';
+  title = faCleanTitle(title);
+  const id = faCrc32(bytes).toString(16).padStart(8, '0');
+  let folder = 'ForeverArcade_' + faSlug(title);
+  if (usedFolders) { if (usedFolders.has(folder)) folder += '_' + id; usedFolders.add(folder); }
+  const enc = new TextEncoder();
+  const toc = [
+    '## Interface: 16001, 16002',
+    '## Title: Forever Arcade: ' + title,
+    '## Notes: Game data for Forever Arcade, made from your own file.',
+    '## Dependencies: ForeverArcade',
+    '## LoadOnDemand: 1',
+    '## X-FA-Game: ' + title,
+    '## X-FA-Id: ' + id,
+    '## X-FA-System: ' + system,
+    '', 'rom.lua', ''].join('\r\n');
+  const parts = ['-- Made by the Forever Arcade ROM Converter from your own game file. Keep it private.',
+                 'ForeverArcade_ROMS = ForeverArcade_ROMS or {}',
+                 'ForeverArcade_ROMS["' + id + '"] = { title = "' + title + '", system = "' + system + '", size = ' + bytes.length + ', chunks = {'];
+  for (let i = 0; i < bytes.length; i += 4096) parts.push(faLuaString(bytes, i, Math.min(i + 4096, bytes.length)) + ',');
+  parts.push('} }', '');
+  return [
+    { path: folder + '/' + folder + '.toc', data: enc.encode(toc) },
+    { path: folder + '/rom.lua', data: enc.encode(parts.join('\n')) },
+  ];
+}
+
+// Minimal "stored" (uncompressed) zip writer.
+function faZip(files) {
+  const enc = new TextEncoder(), chunks = [], central = [];
+  let offset = 0;
+  const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+  for (const f of files) {
+    const name = enc.encode(f.path), crc = faCrc32(f.data), size = f.data.length;
+    const local = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21),
+      ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0)]);
+    chunks.push(local, name, f.data);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21),
+      ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), name);
+    offset += local.length + name.length + size;
+  }
+  let cdSize = 0; for (const c of central) cdSize += c.length;
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(offset), ...u16(0)]);
+  const all = [...chunks, ...central, end];
+  let total = 0; for (const c of all) total += c.length;
+  const out = new Uint8Array(total); let p = 0;
+  for (const c of all) { out.set(c, p); p += c.length; }
+  return out;
+}
+
+// BEGIN VORBIS (generated from converter/vorbis.js by tools/sync_converter.py)
+// FAVorbis: a small OGG Vorbis encoder for mono audio, written for Forever Arcade's converter page.
+// One block size (256 samples, 50% overlap), floor type 1 with 16 posts (Huffman-coded), residue
+// type 1 with three partition classes: silent, small values (pairs book) and large values (scalar
+// book). Output plays in any Vorbis decoder (WoW uses FMOD). Quality is set by Q, the largest residue
+// per band, lowered automatically for noise-like blocks where the ear can't hear the difference.
+const FAVorbis = (() => {
+  const N = 256, HALF = N / 2;
+  const R = 31;                 // residue values -R..R
+  const MULT = 2, RANGE = 128;  // floor1 multiplier 2: Y in 0..127, dB index = 2 * Y
+  // floor posts (log spaced), listed coarse-to-fine so each is predicted from close neighbours
+  const POSTS = [14, 4, 37, 2, 8, 23, 60, 1, 3, 6, 11, 18, 29, 47, 76, 96];
+  const XLIST = [0, HALF].concat(POSTS);
+  const DB = new Float64Array(256);
+  for (let i = 0; i < 256; i++) DB[i] = Math.pow(10, ((i - 255) * 0.546875) / 20);
+
+  // ---------------------------------------------------------------- bits
+  function BitWriter() { this.bytes = []; this.cur = 0; this.pos = 0; }
+  BitWriter.prototype.write = function (v, n) {
+    v = v >>> 0;
+    for (let i = 0; i < n; i++) {
+      if ((v >>> i) & 1) this.cur |= 1 << this.pos;
+      if (++this.pos === 8) { this.bytes.push(this.cur); this.cur = 0; this.pos = 0; }
+    }
+  };
+  BitWriter.prototype.code = function (c, len) { // Huffman codeword, first bit = top of the tree
+    for (let b = len - 1; b >= 0; b--) {
+      if ((c >>> b) & 1) this.cur |= 1 << this.pos;
+      if (++this.pos === 8) { this.bytes.push(this.cur); this.cur = 0; this.pos = 0; }
+    }
+  };
+  BitWriter.prototype.finish = function () {
+    if (this.pos > 0) { this.bytes.push(this.cur); this.cur = 0; this.pos = 0; }
+    return Uint8Array.from(this.bytes);
+  };
+  function ilog(v) { let n = 0; while (v > 0) { n++; v = Math.floor(v / 2); } return n; }
+  function vfloat(x) { // Vorbis float32: mantissa * 2^(exp - 788)
+    if (x === 0) return 0;
+    const sign = x < 0 ? 0x80000000 : 0;
+    let m = Math.abs(x), e = 788;
+    while (m >= 2097152) { m /= 2; e++; }
+    while (m < 1048576 && Number.isInteger(m * 2)) { m *= 2; e--; }
+    return (sign | (e << 21) | Math.round(m)) >>> 0;
+  }
+
+  // ---------------------------------------------------------------- codebooks
+  // codewords from lengths exactly as the Vorbis spec assigns them (libvorbis _make_words)
+  function makeWords(lengths) {
+    const marker = new Array(33).fill(0), out = [];
+    for (let i = 0; i < lengths.length; i++) {
+      const len = lengths[i];
+      let entry = marker[len];
+      if (len < 32 && (entry >>> len) !== 0) throw new Error('codebook overpopulated');
+      out.push(entry);
+      for (let j = len; j > 0; j--) {
+        if (marker[j] & 1) { if (j === 1) marker[1]++; else marker[j] = marker[j - 1] * 2; break; }
+        marker[j]++;
+      }
+      for (let j = len + 1; j < 33; j++) {
+        if (Math.floor(marker[j] / 2) === entry) { entry = marker[j]; marker[j] = marker[j - 1] * 2; } else break;
+      }
+    }
+    return out;
+  }
+  function huffLengths(probs) { // optimal code lengths for the given weights
+    let nodes = probs.map((p, i) => ({ p, leaves: [i] }));
+    const len = new Array(probs.length).fill(0);
+    while (nodes.length > 1) {
+      nodes.sort((a, b) => a.p - b.p);
+      const a = nodes.shift(), b = nodes.shift();
+      for (const l of a.leaves.concat(b.leaves)) len[l]++;
+      nodes.push({ p: a.p + b.p, leaves: a.leaves.concat(b.leaves) });
+    }
+    return len;
+  }
+  // book 0: floor values 0..127 (small corrections are common). book 1: residue partition class
+  // (silent / small / large). book 2: large residues, scalar, ordered 0, 1, -1, 2, -2 ...
+  // book 3: small residues (-2..2) coded in pairs.
+  const RVALS = [0];
+  for (let v = 1; v <= R; v++) RVALS.push(v, -v);
+  const RPROB = RVALS.map(v => Math.pow(0.84, Math.abs(v)) * (v === 0 ? 2.5 : 1));
+  const rlen = huffLengths(RPROB).sort((a, b) => a - b); // probabilities are already descending
+  const SP = { '-2': 0.06, '-1': 0.14, '0': 0.6, '1': 0.14, '2': 0.06 };
+  const pairProb = [];
+  for (let e = 0; e < 25; e++) pairProb.push(SP[(e % 5) - 2] * SP[Math.floor(e / 5) - 2]);
+  const BOOKS = [
+    { dim: 1, lengths: huffLengths(Array.from({ length: RANGE }, (_, v) => Math.pow(v + 1, -1.4))), lookup: null },
+    { dim: 1, lengths: [1, 2, 2], lookup: null },
+    { dim: 1, lengths: rlen, lookup: { min: -R, delta: 1, bits: 6, mult: RVALS.map(v => v + R) } },
+    { dim: 2, lengths: huffLengths(pairProb), lookup: { min: -2, delta: 1, bits: 3, mult: [0, 1, 2, 3, 4] } },
+  ];
+  for (const b of BOOKS) b.words = makeWords(b.lengths);
+  const RIDX = {}; // value -> entry of book 2
+  RVALS.forEach((v, i) => { RIDX[v] = i; });
+
+  // ---------------------------------------------------------------- headers
+  function writeBook(w, b) {
+    w.write(0x564342, 24); w.write(b.dim, 16); w.write(b.lengths.length, 24);
+    w.write(0, 1); w.write(0, 1); // not ordered, not sparse
+    for (const l of b.lengths) w.write(l - 1, 5);
+    if (!b.lookup) { w.write(0, 4); return; }
+    w.write(1, 4);
+    w.write(vfloat(b.lookup.min), 32); w.write(vfloat(b.lookup.delta), 32);
+    w.write(b.lookup.bits - 1, 4); w.write(0, 1);
+    for (const m of b.lookup.mult) w.write(m, b.lookup.bits);
+  }
+  function headerStart(w, type) { w.write(type, 8); for (const c of 'vorbis') w.write(c.charCodeAt(0), 8); }
+  function identHeader(rate) {
+    const w = new BitWriter();
+    headerStart(w, 1);
+    w.write(0, 32); w.write(1, 8); w.write(rate, 32);
+    w.write(0, 32); w.write(0, 32); w.write(0, 32);
+    w.write(8, 4); w.write(11, 4); // blocksizes 256 and 2048 (only the short one is used)
+    w.write(1, 1);
+    return w.finish();
+  }
+  function commentHeader() {
+    const w = new BitWriter();
+    headerStart(w, 3);
+    const vendor = 'Forever Arcade';
+    w.write(vendor.length, 32);
+    for (const c of vendor) w.write(c.charCodeAt(0), 8);
+    w.write(0, 32); w.write(1, 1);
+    return w.finish();
+  }
+  function setupHeader() {
+    const w = new BitWriter();
+    headerStart(w, 5);
+    w.write(BOOKS.length - 1, 8);
+    for (const b of BOOKS) writeBook(w, b);
+    w.write(0, 6); w.write(0, 16); // one time-domain placeholder
+    // floor 1: 4 partitions of class 0 (4 posts, no subclasses, book 0)
+    w.write(0, 6); w.write(1, 16);
+    w.write(4, 5); for (let i = 0; i < 4; i++) w.write(0, 4);
+    w.write(4 - 1, 3); w.write(0, 2); w.write(0 + 1, 8);
+    w.write(MULT - 1, 2); w.write(7, 4);
+    for (const x of POSTS) w.write(x, 7);
+    // residue 1: whole spectrum, partitions of 8, classes {silent, book 3, book 2}, class book 1
+    w.write(0, 6); w.write(1, 16);
+    w.write(0, 24); w.write(HALF, 24); w.write(8 - 1, 24); w.write(3 - 1, 6); w.write(1, 8);
+    w.write(0, 3); w.write(0, 1);   // class 0: no passes
+    w.write(1, 3); w.write(0, 1);   // class 1: pass 0
+    w.write(1, 3); w.write(0, 1);   // class 2: pass 0
+    w.write(3, 8);
+    w.write(2, 8);
+    // mapping 0: one submap, floor 0, residue 0
+    w.write(0, 6); w.write(0, 16); w.write(0, 1); w.write(0, 1); w.write(0, 2);
+    w.write(0, 8); w.write(0, 8); w.write(0, 8);
+    // mode 0: short block, mapping 0
+    w.write(0, 6); w.write(0, 1); w.write(0, 16); w.write(0, 16); w.write(0, 8);
+    w.write(1, 1);
+    return w.finish();
+  }
+
+  // ---------------------------------------------------------------- floor 1 (decoder-exact curve)
+  const NPOST = XLIST.length;
+  const LOWN = [], HIGHN = [];
+  for (let i = 2; i < NPOST; i++) {
+    let lo = 0, hi = 1;
+    for (let j = 0; j < i; j++) {
+      if (XLIST[j] < XLIST[i] && XLIST[j] > XLIST[lo]) lo = j;
+      if (XLIST[j] > XLIST[i] && XLIST[j] < XLIST[hi]) hi = j;
+    }
+    LOWN[i] = lo; HIGHN[i] = hi;
+  }
+  const SORTED = XLIST.map((x, i) => i).sort((a, b) => XLIST[a] - XLIST[b]);
+  function renderPoint(x0, y0, x1, y1, x) {
+    const dy = y1 - y0, adx = x1 - x0, ady = Math.abs(dy);
+    const off = Math.trunc((ady * (x - x0)) / adx);
+    return dy < 0 ? y0 - off : y0 + off;
+  }
+  function renderLine(x0, y0, x1, y1, v) {
+    const dy = y1 - y0, adx = x1 - x0;
+    const base = Math.trunc(dy / adx);
+    const sy = dy < 0 ? base - 1 : base + 1;
+    const ady = Math.abs(dy) - Math.abs(base) * adx;
+    let y = y0, err = 0;
+    if (x0 < HALF) v[x0] = y;
+    for (let x = x0 + 1; x < x1; x++) {
+      err += ady;
+      if (err >= adx) { err -= adx; y += sy; } else y += base;
+      if (x < HALF) v[x] = y;
+    }
+  }
+  // desired Y per post -> coded values and the curve the decoder will draw
+  function codeFloor(want) {
+    const fin = new Array(NPOST), flag = new Array(NPOST).fill(false), code = new Array(NPOST).fill(0);
+    fin[0] = want[0]; fin[1] = want[1]; flag[0] = flag[1] = true;
+    for (let i = 2; i < NPOST; i++) {
+      const lo = LOWN[i], hi = HIGHN[i];
+      const pred = renderPoint(XLIST[lo], fin[lo], XLIST[hi], fin[hi], XLIST[i]);
+      const highroom = RANGE - pred, lowroom = pred;
+      const room = (highroom < lowroom ? highroom : lowroom) * 2;
+      const d = want[i];
+      let val;
+      if (d === pred) val = 0;
+      else if (d > pred) {
+        const delta = d - pred;
+        val = 2 * delta < room ? 2 * delta : (highroom > lowroom ? d - pred + lowroom : -1);
+      } else {
+        const delta = pred - d;
+        val = 2 * delta - 1 < room ? 2 * delta - 1 : (highroom > lowroom ? -1 : pred - d + highroom - 1);
+      }
+      if (val < 0 || val >= RANGE) val = 0; // unreachable value: fall back to the prediction
+      code[i] = val;
+      if (val !== 0) {
+        flag[lo] = flag[hi] = flag[i] = true;
+        if (val >= room) fin[i] = highroom > lowroom ? val - lowroom + pred : pred - val + highroom - 1;
+        else fin[i] = (val & 1) ? pred - ((val + 1) >> 1) : pred + (val >> 1);
+      } else fin[i] = pred;
+    }
+    const curve = new Int32Array(HALF);
+    let lx = 0, ly = fin[SORTED[0]] * MULT, hx = 0, hy = ly;
+    for (let s = 1; s < NPOST; s++) {
+      const i = SORTED[s];
+      if (!flag[i]) continue;
+      hy = fin[i] * MULT; hx = XLIST[i];
+      renderLine(lx, ly, hx, hy, curve);
+      lx = hx; ly = hy;
+    }
+    if (hx < HALF) renderLine(hx, hy, HALF, hy, curve);
+    const F = new Float64Array(HALF);
+    for (let k = 0; k < HALF; k++) F[k] = DB[curve[k]];
+    return { code, F };
+  }
+
+  // ---------------------------------------------------------------- transform
+  const WIN = new Float64Array(N), COS = [];
+  for (let n = 0; n < N; n++) {
+    const s = Math.sin(((n + 0.5) / N) * Math.PI);
+    WIN[n] = Math.sin((Math.PI / 2) * s * s);
+  }
+  for (let k = 0; k < HALF; k++) {
+    const row = new Float64Array(N);
+    for (let n = 0; n < N; n++) row[n] = Math.cos(((2 * Math.PI) / N) * (n + 0.5 + N / 4) * (k + 0.5));
+    COS.push(row);
+  }
+  const SCALE = 4 / N; // matches the decoder's inverse transform (unity gain)
+  function mdct(x, off, out) {
+    const t = new Float64Array(N);
+    for (let n = 0; n < N; n++) t[n] = (x[off + n] || 0) * WIN[n];
+    for (let k = 0; k < HALF; k++) {
+      const row = COS[k];
+      let s = 0;
+      for (let n = 0; n < N; n++) s += t[n] * row[n];
+      out[k] = s * SCALE;
+    }
+  }
+
+  // ---------------------------------------------------------------- audio packets
+  const SEG = [];
+  for (let s = 0; s < NPOST; s++) SEG.push(0);
+  function audioPacket(X, Q) {
+    const w = new BitWriter();
+    w.write(0, 1); // audio packet; one mode, so no mode bits
+    let G = 0;
+    for (let k = 0; k < HALF; k++) G = Math.max(G, Math.abs(X[k]));
+    if (G < 2e-7) { w.write(0, 1); return w.finish(); }
+    // noise-like blocks (flat spectrum) are coded more coarsely: the ear hears the noise, not its detail
+    let lg = 0, ar = 0;
+    for (let k = 4; k < HALF; k++) { const e = X[k] * X[k] + 1e-12; lg += Math.log(e); ar += e; }
+    const flat = Math.exp(lg / (HALF - 4)) / (ar / (HALF - 4));
+    if (flat > 0.08) Q = Math.max(3, Q * (0.08 / flat));
+    // desired step per post: peak of the segments on either side / Q
+    const want = new Array(NPOST);
+    for (let s = 0; s < NPOST; s++) {
+      const i = SORTED[s];
+      const a = s > 0 ? XLIST[SORTED[s - 1]] : 0, b = s < NPOST - 1 ? XLIST[SORTED[s + 1]] : HALF;
+      let p = 0;
+      for (let k = a; k < b && k < HALF; k++) p = Math.max(p, Math.abs(X[k]));
+      const step = Math.max(p / Q, G / 1000, 1.2e-7); // nothing finer than 60 dB under the block peak
+      let y = Math.floor((20 * Math.log10(step) / 0.546875 + 255) / MULT);
+      want[i] = Math.max(0, Math.min(RANGE - 1, y));
+    }
+    const { code, F } = codeFloor(want);
+    w.write(1, 1);
+    w.write(want[0], 7); w.write(want[1], 7);
+    const B0 = BOOKS[0];
+    for (let i = 2; i < NPOST; i++) w.code(B0.words[code[i]], B0.lengths[code[i]]);
+    // residue
+    const r = new Int32Array(HALF);
+    for (let k = 0; k < HALF; k++) {
+      let v = Math.round(X[k] / F[k]);
+      r[k] = v > R ? R : v < -R ? -R : v;
+    }
+    const B1 = BOOKS[1], B2 = BOOKS[2], B3 = BOOKS[3];
+    for (let p = 0; p < HALF / 8; p++) {
+      let m = 0;
+      for (let k = p * 8; k < p * 8 + 8; k++) { const a = r[k] < 0 ? -r[k] : r[k]; if (a > m) m = a; }
+      const cls = m === 0 ? 0 : m <= 2 ? 1 : 2;
+      w.code(B1.words[cls], B1.lengths[cls]);
+      if (cls === 1) {
+        for (let k = p * 8; k < p * 8 + 8; k += 2) { const e = (r[k] + 2) + (r[k + 1] + 2) * 5; w.code(B3.words[e], B3.lengths[e]); }
+      } else if (cls === 2) {
+        for (let k = p * 8; k < p * 8 + 8; k++) { const e = RIDX[r[k]]; w.code(B2.words[e], B2.lengths[e]); }
+      }
+    }
+    return w.finish();
+  }
+
+  // ---------------------------------------------------------------- Ogg pages
+  const CRC = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i << 24;
+    for (let j = 0; j < 8; j++) c = (c & 0x80000000) ? ((c << 1) ^ 0x04c11db7) : (c << 1);
+    CRC[i] = c >>> 0;
+  }
+  function page(packets, granule, flags, serial, seq) {
+    const segs = [];
+    for (const p of packets) {
+      let n = p.length;
+      while (n >= 255) { segs.push(255); n -= 255; }
+      segs.push(n);
+    }
+    let body = 0;
+    for (const p of packets) body += p.length;
+    const out = new Uint8Array(27 + segs.length + body);
+    out.set([0x4f, 0x67, 0x67, 0x53, 0, flags], 0);
+    let g = granule;
+    for (let i = 0; i < 8; i++) { out[6 + i] = g % 256; g = Math.floor(g / 256); }
+    for (let i = 0; i < 4; i++) { out[14 + i] = (serial >>> (8 * i)) & 255; out[18 + i] = (seq >>> (8 * i)) & 255; }
+    out[26] = segs.length;
+    out.set(segs, 27);
+    let o = 27 + segs.length;
+    for (const p of packets) { out.set(p, o); o += p.length; }
+    let c = 0;
+    for (let i = 0; i < out.length; i++) c = ((c << 8) ^ CRC[((c >>> 24) ^ out[i]) & 255]) >>> 0;
+    for (let i = 0; i < 4; i++) out[22 + i] = (c >>> (8 * i)) & 255;
+    return out;
+  }
+
+  // pcm: Float32Array/Array of samples in -1..1. Returns the .ogg file bytes.
+  function encode(pcm, rate, Q) {
+    Q = Q || 20;
+    const L = pcm.length;
+    const P = Math.ceil(L / HALF) + 1;
+    const x = new Float64Array((P + 1) * HALF);
+    for (let i = 0; i < L; i++) x[HALF + i] = pcm[i];
+    const serial = 0x46415652;
+    const pages = [page([identHeader(rate)], 0, 2, serial, 0), page([commentHeader(), setupHeader()], 0, 0, serial, 1)];
+    let seq = 2, pend = [], pendBytes = 0, segCount = 0;
+    const X = new Float64Array(HALF);
+    for (let p = 0; p < P; p++) {
+      mdct(x, p * HALF, X);
+      const pk = audioPacket(X, Q);
+      const last = p === P - 1;
+      pend.push(pk); pendBytes += pk.length; segCount += Math.floor(pk.length / 255) + 1;
+      if (last || pendBytes > 4000 || segCount > 200) {
+        const gran = last ? L : p * HALF;
+        pages.push(page(pend, gran, last ? 4 : 0, serial, seq++));
+        pend = []; pendBytes = 0; segCount = 0;
+      }
+    }
+    let total = 0;
+    for (const pg of pages) total += pg.length;
+    const out = new Uint8Array(total);
+    let o = 0;
+    for (const pg of pages) { out.set(pg, o); o += pg.length; }
+    return out;
+  }
+  return { encode, _books: BOOKS };
+})();
+// END VORBIS
+
+// BEGIN SNES SOUND (generated from converter/snessound.js by tools/sync_converter.py)
+// SNES sound pack builder: reads Forever Arcade's SavedVariables, renders every learned note the way
+// the SNES sound chip (S-DSP) would play it, encodes each as .ogg and lays out a sound pack addon.
+// Clean-room: BRR decoding, envelopes and noise follow the documented hardware behaviour; the
+// interpolation is a computed Gaussian kernel shaped like the console's (no console ROM data).
+
+// ------------------------------------------------------------------ SavedVariables (Lua) reader
+// Parses the table constructors WoW writes: ["k"] = v, [1] = v, plain values, -- comments.
+function faParseLua(text) {
+  let i = 0;
+  const n = text.length;
+  function skip() {
+    for (;;) {
+      while (i < n && text.charCodeAt(i) <= 32) i++;
+      if (text.startsWith('--', i)) {
+        if (text.startsWith('--[[', i)) { const e = text.indexOf(']]', i); i = e < 0 ? n : e + 2; }
+        else { const e = text.indexOf('\n', i); i = e < 0 ? n : e + 1; }
+      } else return;
+    }
+  }
+  function str() {
+    const q = text[i++];
+    let out = '', start = i;
+    for (;;) {
+      const j = text.indexOf(q, i), b = text.indexOf('\\', i);
+      if (j < 0) throw new Error('unterminated string');
+      if (b < 0 || b > j) { out += text.slice(start, j); i = j + 1; return out; }
+      out += text.slice(start, b);
+      const c = text[b + 1];
+      i = b + 2;
+      if (c === 'n') out += '\n'; else if (c === 't') out += '\t'; else if (c === 'r') out += '\r';
+      else if (c >= '0' && c <= '9') {
+        let d = c;
+        while (d.length < 3 && text[i] >= '0' && text[i] <= '9') d += text[i++];
+        out += String.fromCharCode(parseInt(d, 10));
+      } else out += c;
+      start = i;
+    }
+  }
+  function value() {
+    skip();
+    const c = text[i];
+    if (c === '{') return table();
+    if (c === '"' || c === "'") return str();
+    const m = /^(-?(?:0x[0-9a-fA-F]+|\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|true|false|nil)/.exec(text.slice(i, i + 64));
+    if (!m) throw new Error('unexpected "' + text.slice(i, i + 20) + '"');
+    i += m[0].length;
+    if (m[0] === 'true') return true;
+    if (m[0] === 'false') return false;
+    if (m[0] === 'nil') return null;
+    return Number(m[0]);
+  }
+  function table() {
+    i++; // {
+    const obj = {};
+    let idx = 1;
+    for (;;) {
+      skip();
+      if (text[i] === '}') { i++; return obj; }
+      let key;
+      if (text[i] === '[') {
+        i++; key = value(); skip();
+        if (text[i] !== ']') throw new Error('expected ]');
+        i++; skip();
+        if (text[i] !== '=') throw new Error('expected =');
+        i++;
+        obj[key] = value();
+      } else {
+        const m = /^[A-Za-z_][A-Za-z0-9_]*\s*=/.exec(text.slice(i, i + 80));
+        if (m) { key = m[0].replace(/\s*=$/, ''); i += m[0].length; obj[key] = value(); }
+        else obj[idx++] = value();
+      }
+      skip();
+      if (text[i] === ',' || text[i] === ';') i++;
+    }
+  }
+  const result = {};
+  for (;;) {
+    skip();
+    if (i >= n) return result;
+    const m = /^[A-Za-z_][A-Za-z0-9_]*\s*=/.exec(text.slice(i, i + 80));
+    if (!m) throw new Error('unexpected "' + text.slice(i, i + 20) + '"');
+    i += m[0].length;
+    result[m[0].replace(/\s*=$/, '')] = value();
+  }
+}
+
+// ------------------------------------------------------------------ S-DSP voice model
+const FA_SNES_RATE = [0, 2048, 1536, 1280, 1024, 768, 640, 512, 384, 320, 256, 192, 160, 128, 96, 80, 64,
+  48, 40, 32, 24, 20, 16, 12, 10, 8, 6, 5, 4, 3, 2, 1];
+
+function faHexBytes(h) {
+  const out = new Uint8Array(h.length >> 1);
+  for (let k = 0; k < out.length; k++) out[k] = parseInt(h.substr(k * 2, 2), 16);
+  return out;
+}
+
+// sample stream: decodes BRR blocks as the DSP plays them (main data, then the loop forever)
+function faBrrStream(smp) {
+  const main = faHexBytes(smp.h);
+  const data = smp.x ? (() => { const lp = faHexBytes(smp.x); const d = new Uint8Array(main.length + lp.length); d.set(main); d.set(lp, main.length); return d; })() : main;
+  const nblocks = data.length / 9 | 0;
+  const loopBlock = typeof smp.l === 'number' ? smp.l : -1;
+  let block = 0, p1 = 0, p2 = 0, ended = false;
+  const buf = new Int32Array(16);
+  let pos = 16;
+  function decodeBlock() {
+    const o = block * 9, hdr = data[o], shift = hdr >> 4, filter = (hdr >> 2) & 3;
+    for (let k = 0; k < 16; k++) {
+      const byte = data[o + 1 + (k >> 1)];
+      let nib = (k & 1) ? (byte & 15) : (byte >> 4);
+      if (nib >= 8) nib -= 16;
+      let s = (nib << shift) >> 1;
+      if (shift >= 13) s = nib < 0 ? -2048 : 0;
+      const q2 = p2 >> 1;
+      if (filter >= 2) {
+        s += p1; s -= q2;
+        if (filter === 2) { s += q2 >> 4; s += (p1 * -3) >> 6; }
+        else { s += (p1 * -13) >> 7; s += (q2 * 3) >> 4; }
+      } else if (filter === 1) { s += p1 >> 1; s += (-p1) >> 5; }
+      s = s > 32767 ? 32767 : s < -32768 ? -32768 : s;
+      s = ((s * 2 + 32768) & 0xFFFF) - 32768;
+      buf[k] = s; p2 = p1; p1 = s;
+    }
+    const isEnd = hdr & 1, loops = hdr & 2;
+    if (isEnd) {
+      if (loops && loopBlock >= 0 && loopBlock < nblocks) block = loopBlock;
+      else ended = true;
+    } else block++;
+    if (block >= nblocks) ended = true;
+  }
+  return {
+    next() { // next decoded sample, or null after the sample has ended
+      if (pos >= 16) { if (ended) return null; decodeBlock(); pos = 0; }
+      return buf[pos++];
+    },
+    loops: loopBlock >= 0,
+  };
+}
+
+// Gaussian-shaped 4-tap interpolation (the S-DSP blurs between samples rather than drawing lines)
+const FA_GAUSS = (() => {
+  const t = [];
+  const sig2 = 2 * 0.63 * 0.63;
+  for (let f = 0; f < 256; f++) {
+    const x = f / 256;
+    const d = [1 + x, x, 1 - x, 2 - x].map(v => Math.exp(-v * v / sig2));
+    const s = d[0] + d[1] + d[2] + d[3];
+    t.push(d.map(v => v / s));
+  }
+  return t;
+})();
+
+// envelope as the DSP runs it: ADSR or GAIN, updated at the rate's period (32 kHz clock).
+// end(kind) applies how the note ended: 'r' key-off release, 'x' cut, 'gHH' switch to GAIN HH.
+function faEnvelope(a1, a2, g) {
+  let env = 0, mode = 'attack', counter = 0, adsr = a1 >= 128, released = false, cut = false;
+  if (!adsr && g < 128) env = g * 16;
+  function due(rate) {
+    const p = FA_SNES_RATE[rate];
+    if (!p) return false;
+    if (++counter >= p) { counter = 0; return true; }
+    return false;
+  }
+  return {
+    step() {
+      if (cut) return 0;
+      if (released) { env -= 8; if (env < 0) env = 0; return env; }
+      if (adsr) {
+        if (mode === 'attack') {
+          const rate = (a1 & 15) * 2 + 1;
+          if (due(rate)) { env += rate === 31 ? 1024 : 32; if (env >= 0x7FF) { env = 0x7FF; mode = 'decay'; } }
+        } else if (mode === 'decay') {
+          if (due(((a1 >> 4) & 7) * 2 + 16)) {
+            env -= ((env - 1) >> 8) + 1;
+            if ((env >> 8) <= (a2 >> 5)) mode = 'sustain';
+          }
+        } else if (due(a2 & 31)) env -= ((env - 1) >> 8) + 1;
+      } else if (g >= 128 && due(g & 31)) {
+        const m = (g >> 5) & 3;
+        if (m === 0) env -= 32;
+        else if (m === 1) env -= ((env - 1) >> 8) + 1;
+        else if (m === 2) env += 32;
+        else env += env < 0x600 ? 32 : 8;
+      }
+      if (env < 0) env = 0; else if (env > 0x7FF) env = 0x7FF;
+      return env;
+    },
+    end(kind) {
+      if (kind === 'r') released = true;
+      else if (kind === 'x') cut = true;
+      else if (kind && kind[0] === 'g') { adsr = false; g = parseInt(kind.substr(1, 2), 16); if (g < 128) env = g * 16; counter = 0; }
+    },
+  };
+}
+
+// echo as the DSP does it: delay line of EDL x 16 ms, 8-tap FIR, feedback; fed by voice x VOL,
+// heard at EVOL. Returns a per-sample processor taking the note's unit-volume output.
+function faEcho(e, amp) {
+  const s8 = v => (v >= 128 ? v - 256 : v);
+  const D = e.d ? e.d * 512 : 4;
+  const fb = s8(e.f) / 128, ev = e.v / 128, M = Math.max(1, e.m) / 128;
+  const c = [];
+  for (let k = 0; k < 8; k++) c.push(s8(parseInt(String(e.c).substr(k * 2, 2), 16) || 0) / 128);
+  const ring = new Float64Array(D), hist = new Float64Array(8);
+  const inScale = amp / M; // echo input uses the voice volume, not the main volume
+  let pos = 0;
+  return function (d) {
+    const z = ring[pos];
+    for (let k = 0; k < 7; k++) hist[k] = hist[k + 1];
+    hist[7] = z;
+    let y = 0;
+    for (let k = 0; k < 8; k++) y += c[k] * hist[k];
+    let w = d * inScale + fb * y;
+    if (w > 1) w = 1; else if (w < -1) w = -1; // the echo buffer is 16-bit
+    ring[pos] = w;
+    pos = pos + 1 === D ? 0 : pos + 1;
+    return y * ev;
+  };
+}
+
+// Parses a note key: <sample id | n<clock>>_<a####|g##>_<pitch hex>_<level>[_e<echo>][_c | _t<kind><hold/20ms>]
+function faParseNoteKey(key) {
+  const p = key.split('_');
+  const env = p[1];
+  const k = {
+    sid: p[0], noise: /^n\d+$/.test(p[0]), nclk: /^n\d+$/.test(p[0]) ? parseInt(p[0].slice(1), 10) : 0,
+    a1: env[0] === 'a' ? parseInt(env.substr(1, 2), 16) : 0, a2: env[0] === 'a' ? parseInt(env.substr(3, 2), 16) : 0,
+    g: env[0] === 'g' ? parseInt(env.substr(1, 2), 16) : 0,
+    pitch: parseInt(p[2], 16), level: parseInt(p[3], 10), echo: null, cont: false, tail: null, endAt: 0,
+  };
+  for (const t of p.slice(4)) {
+    if (t[0] === 'e') k.echo = t.slice(1);
+    else if (t === 'c') k.cont = true;
+    else if (t[0] === 't') {
+      const kind = t[1] === 'g' ? t.substr(1, 3) : t[1];
+      k.tail = kind;
+      k.endAt = parseInt(t.slice(1 + kind.length), 10) * 0.02;
+    }
+  }
+  return k;
+}
+
+const FA_LEVEL_DB = 3; // must match FA.SNES_LEVEL_STEP in UI/SnesAudio.lua
+// The console clamps its final mix; WoW adds our files together without that, so leave 3 dB of room.
+const FA_HEADROOM = 0.7;
+
+// Renders one learned note to 32 kHz mono floats. st: the game's store (samples, echo);
+// holdCs: longest hold seen for this key; baseHoldCs: for continuations, how long the note ran first.
+function faRenderNote(key, st, holdCs, baseHoldCs) {
+  const k = faParseNoteKey(key);
+  const rate = 32000;
+  const amp = FA_HEADROOM * Math.pow(10, -k.level * FA_LEVEL_DB / 20);
+  const echoP = k.echo ? (st.echo || {})[k.echo] : null;
+  if (k.echo && !echoP) return null;
+  let src;
+  if (k.noise) {
+    let lfsr = 0x4000, nc = 0;
+    const per = FA_SNES_RATE[k.nclk];
+    src = { loops: true, next() {
+      if (per && ++nc >= per) { nc = 0; lfsr = (((lfsr << 13) ^ (lfsr << 14)) & 0x4000) ^ (lfsr >> 1); }
+      return ((lfsr << 17) >> 16); // 15-bit value doubled, signed
+    } };
+  } else {
+    const smp = (st.samples || {})[k.sid];
+    if (!smp) return null;
+    src = faBrrStream(smp);
+  }
+  const env = faEnvelope(k.a1, k.a2, k.g);
+  const echo = echoP ? faEcho(echoP, amp) : null;
+  // which stretch of the note this file holds
+  let from = 0, until;
+  if (k.tail !== null) { from = Math.round(k.endAt * rate); until = from + 8 * rate; }
+  else if (k.cont) { from = Math.round(Math.min(1.0, Math.max(0.3, (baseHoldCs || 50) / 100)) * rate); until = from + 2 * rate; }
+  else if (!src.loops) until = 10 * rate;
+  else until = Math.round(Math.min(10, Math.max(0.25, (holdCs || 0) / 100 + 0.08)) * rate);
+  const endAt = k.tail !== null ? from : -1;
+  const out = new Float32Array(until - from);
+  // history of 4 decoded samples; the pitch counter steps P/4096 source samples per output sample
+  const hist = [0, 0, 0, 0];
+  let frac = 0, ended = false, quietDry = 0, echoQuiet = 0, last = -1, peak = 0;
+  const step = k.noise ? 0 : k.pitch;
+  function pull() { const s = src.next(); if (s === null) { ended = true; return 0; } return s; }
+  for (let q = 0; q < 3; q++) { hist.shift(); hist.push(pull()); }
+  for (let t = 0; t < until; t++) {
+    if (t === endAt) env.end(k.tail);
+    let s;
+    if (k.noise) s = src.next();
+    else {
+      const w = FA_GAUSS[(frac >> 4) & 255];
+      s = w[0] * hist[0] + w[1] * hist[1] + w[2] * hist[2] + w[3] * hist[3];
+      frac += step;
+      while (frac >= 4096) { frac -= 4096; hist.shift(); hist.push(pull()); }
+    }
+    const e = env.step();
+    const d = (s * e / 2048) / 32768;
+    let v = d * amp;
+    let ey = 0;
+    if (echo) { ey = echo(d); v += ey; }
+    const av = v < 0 ? -v : v;
+    if (av > peak) peak = av;
+    if (t >= from) { out[t - from] = v; if (av > 1e-5) last = t - from; }
+    // stop once the dry note is over and (with echo) the echo has died away
+    const dryDone = ended || (e === 0 && t > 64 && (++quietDry > 1600));
+    if (e !== 0) quietDry = 0;
+    if (dryDone && t >= from) {
+      if (!echo) break;
+      echoQuiet = Math.abs(ey) < Math.max(2e-5, peak * 0.003) ? echoQuiet + 1 : 0; // 50 dB down
+      if (echoQuiet > 8000) break;
+    }
+  }
+  return out.subarray(0, Math.max(last + 1, 64)); // silent notes still get a (tiny) file
+}
+
+// Builds every sound pack found in a parsed SavedVariables table (async: yields to the page while
+// it works so progress can be shown).
+// Returns [{ id, title, folder, files: [{ path, data }], notes, rendered, samples }]
+async function faSoundPacks(sv, onProgress) {
+  let lastYield = Date.now();
+  const db = sv.ForeverArcadeDB || {};
+  const all = db.snesNotes || {};
+  const packs = [];
+  const ids = Object.keys(all);
+  let doneNotes = 0, totalNotes = 0;
+  for (const id of ids) totalNotes += Object.keys(all[id].notes || {}).length;
+  for (const id of ids) {
+    const st = all[id];
+    const notes = st.notes || {}, samples = st.samples || {};
+    const keys = Object.keys(notes).sort();
+    if (!keys.length) continue;
+    const folder = (st.addon || ('ForeverArcade_' + id)) + '_Sound';
+    const files = [], manifest = [];
+    // longest first stretch per instrument (sample + envelope), for where continuations start
+    const instHold = {};
+    for (const key of keys) {
+      if (/_(c|t[^_]*)$/.test(key)) continue;
+      const inst = key.split('_').slice(0, 2).join('_');
+      instHold[inst] = Math.max(instHold[inst] || 0, notes[key] || 0);
+    }
+    // Tails differ only by hold time (20 ms steps); frame timing makes neighbouring steps common, so
+    // runs of up to three neighbours share one file (the middle one) and the rest become aliases.
+    const alias = {}, tailRuns = {};
+    for (const key of keys) {
+      const m = /^(.*_t(?:r|x|g[0-9a-f]{2}))(\d+)$/.exec(key);
+      if (m) (tailRuns[m[1]] = tailRuns[m[1]] || []).push(+m[2]);
+    }
+    for (const prefix in tailRuns) {
+      const b = tailRuns[prefix].sort((x, y) => x - y);
+      for (let i = 0; i < b.length;) {
+        let j = i;
+        while (j + 1 < b.length && b[j + 1] - b[i] <= 2) j++;
+        const rep = b[Math.floor((i + j) / 2)];
+        for (let q = i; q <= j; q++) if (b[q] !== rep) alias[prefix + b[q]] = prefix + rep;
+        i = j + 1;
+      }
+    }
+    const aliasLines = [];
+    for (const key of keys) {
+      doneNotes++;
+      if (Date.now() - lastYield > 100) {
+        if (onProgress) onProgress(doneNotes, totalNotes);
+        await new Promise(r => setTimeout(r, 0));
+        lastYield = Date.now();
+      }
+      if (alias[key]) { aliasLines.push('["' + key + '"]="' + alias[key] + '"'); continue; }
+      const pcm = faRenderNote(key, st, notes[key], instHold[key.split('_').slice(0, 2).join('_')] || 50);
+      if (!pcm || pcm.length < 64) continue;
+      const q = /_(c|t[^_]*)$/.test(key) ? 14 : 20; // tails and continuations: a little coarser
+      files.push({ path: folder + '/s/' + key + '.ogg', data: FAVorbis.encode(pcm, 32000, q) });
+      manifest.push('["' + key + '"]=' + Math.max(1, Math.floor(pcm.length / 320)));
+    }
+    const title = String(st.title || id).replace(/[\\"\r\n|]/g, '');
+    const toc = ['## Interface: 16001, 16002', '## Title: Forever Arcade: ' + title + ' (sound)',
+      '## Notes: Sound pack made by the Forever Arcade converter from notes learned while playing.',
+      '## LoadOnDemand: 1', '## X-FA-Sound: ' + id, '', 'sound.lua', ''].join('\r\n');
+    const lua = ['-- Forever Arcade sound pack (generated). files: note key = length in centiseconds',
+      'ForeverArcade_SOUNDS = ForeverArcade_SOUNDS or {}',
+      'ForeverArcade_SOUNDS["' + id + '"] = { dir = "Interface\\\\AddOns\\\\' + folder + '\\\\s\\\\", files = {',
+      manifest.join(',\n'), '}, alias = {', aliasLines.join(',\n'), '} }', ''].join('\n');
+    const enc = new TextEncoder();
+    files.unshift({ path: folder + '/' + folder + '.toc', data: enc.encode(toc) },
+                  { path: folder + '/sound.lua', data: enc.encode(lua) });
+    packs.push({ id, title, folder, files, notes: keys.length, rendered: manifest.length + aliasLines.length,
+                 samples: Object.keys(samples).length });
+  }
+  return packs;
+}
+// END SNES SOUND
+// END CORE
+
+if (typeof document !== 'undefined') {
+  const games = [];
+  const drop = document.getElementById('drop'), input = document.getElementById('files');
+  const table = document.getElementById('table'), body = table.querySelector('tbody'), go = document.getElementById('go');
+  function render() {
+    body.innerHTML = '';
+    for (const g of games) {
+      const tr = document.createElement('tr');
+      const td1 = document.createElement('td');
+      if (g.info.error) td1.textContent = g.file;
+      else { const inp = document.createElement('input'); inp.value = g.title; inp.oninput = () => g.title = inp.value; td1.appendChild(inp); }
+      const td2 = document.createElement('td');
+      if (g.info.error) { td2.textContent = g.info.error; td2.className = 'bad'; }
+      else { td2.textContent = g.info.mapperName + (g.info.supported ? '' : ' - not supported yet'); td2.className = g.info.supported ? 'ok' : 'bad'; }
+      const td3 = document.createElement('td'); td3.textContent = Math.round(g.bytes.length / 1024) + ' KB';
+      tr.append(td1, td2, td3); body.appendChild(tr);
+    }
+    table.hidden = games.length === 0;
+    go.disabled = !games.some(g => !g.info.error && g.info.supported);
+  }
+  async function add(fileList) {
+    for (const f of fileList) {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      games.push({ file: f.name, bytes, info: faParse(bytes), title: faTitleFromFile(f.name) });
+    }
+    render();
+  }
+  input.onchange = () => add(input.files);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); };
+  // ---- sound packs
+  const svdrop = document.getElementById('svdrop'), svfile = document.getElementById('svfile');
+  const svtable = document.getElementById('svtable'), svbody = svtable.querySelector('tbody');
+  const svgo = document.getElementById('svgo'), svprog = document.getElementById('svprog');
+  let sv = null;
+  async function loadSv(f) {
+    svprog.textContent = 'Reading ' + f.name + '...';
+    try { sv = faParseLua(await f.text()); } catch (e) { sv = null; svprog.textContent = "That file couldn't be read: " + e.message; return; }
+    const all = (sv.ForeverArcadeDB && sv.ForeverArcadeDB.snesNotes) || {};
+    svbody.innerHTML = '';
+    let any = false;
+    for (const id of Object.keys(all)) {
+      const st = all[id], n = Object.keys(st.notes || {}).length;
+      if (!n) continue;
+      any = true;
+      const tr = document.createElement('tr');
+      for (const v of [st.title || id, n, Object.keys(st.samples || {}).length]) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }
+      svbody.appendChild(tr);
+    }
+    svtable.hidden = !any;
+    svgo.disabled = !any;
+    svprog.textContent = any ? '' : 'No learned SNES notes in this file yet. Play a SNES game, /reload, and try again.';
+  }
+  svfile.onchange = () => svfile.files[0] && loadSv(svfile.files[0]);
+  svdrop.ondragover = e => { e.preventDefault(); svdrop.classList.add('over'); };
+  svdrop.ondragleave = () => svdrop.classList.remove('over');
+  svdrop.ondrop = e => { e.preventDefault(); svdrop.classList.remove('over'); if (e.dataTransfer.files[0]) loadSv(e.dataTransfer.files[0]); };
+  svgo.onclick = async () => {
+    svgo.disabled = true;
+    svprog.textContent = 'Starting...';
+    const packs = await faSoundPacks(sv, (done, total) => { svprog.textContent = 'Making sound ' + done + ' of ' + total + '...'; });
+    const files = [];
+    for (const p of packs) files.push(...p.files);
+    const blob = new Blob([faZip(files)], { type: 'application/zip' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'ForeverArcade Sound Packs.zip';
+    document.body.appendChild(a); a.click(); a.remove();
+    svprog.textContent = packs.map(p => p.title + ': ' + p.rendered + ' sounds').join(', ') + '. Unzip into AddOns and restart WoW.';
+    svgo.disabled = false;
+  };
+
+  go.onclick = () => {
+    const used = new Set(), files = [];
+    for (const g of games) if (!g.info.error && g.info.supported) files.push(...faGameFiles(g.info.data, g.title, used, g.info.system));
+    const blob = new Blob([faZip(files)], { type: 'application/zip' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'ForeverArcade Games.zip';
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+}
+</script>
+</body>
+</html>
