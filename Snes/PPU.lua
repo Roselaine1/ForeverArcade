@@ -64,6 +64,14 @@ function FA.NewSnesPPU()
   -- change tracking: weighted sum of register values + memory version (see renderLine)
   local regHash, memVer = 0, 0
   local oamVer = 0
+  -- finer versions, so a line is redrawn only when what it shows changed: VRAM per 1 KB block
+  -- and per 8 KB chunk, each sprite's OAM entry, and CGRAM. They only ever go up, so a positive
+  -- weighted sum of the ones a line reads changes whenever any of them does.
+  local vblk, vchunk, sprV = {}, {}, {}
+  for i = 0, 63 do vblk[i] = 0 end
+  for i = 0, 7 do vchunk[i] = 0 end
+  for i = 0, 127 do sprV[i] = 0 end
+  local cgV = 0
   local W = {}
   local wseed = 12345
   local function weight(name)
@@ -103,6 +111,10 @@ function FA.NewSnesPPU()
     if vram[b] ~= v then
       vram[b] = v
       memVer = memVer + 1
+      local k = floor(b / 1024) % 64
+      vblk[k] = vblk[k] + 1
+      local c = floor(k / 8)
+      vchunk[c] = vchunk[c] + 1
       local row = floor((b % 16) / 2)
       rc2[floor(b / 16) * 8 + row] = nil
       rc4[floor(b / 32) * 8 + row] = nil
@@ -127,11 +139,18 @@ function FA.NewSnesPPU()
       if a < 512 then
         if a % 2 == 0 then latch.oamLow = v
         else
-          if oam[a - 1] ~= latch.oamLow or oam[a] ~= v then oam[a - 1] = latch.oamLow; oam[a] = v; memVer = memVer + 1; oamVer = oamVer + 1 end
+          if oam[a - 1] ~= latch.oamLow or oam[a] ~= v then
+            oam[a - 1] = latch.oamLow; oam[a] = v; memVer = memVer + 1; oamVer = oamVer + 1
+            local sp = floor((a - 1) / 4); sprV[sp] = sprV[sp] + 1
+          end
         end
       else
         local i = 512 + a % 32
-        if oam[i] ~= v then oam[i] = v; memVer = memVer + 1; oamVer = oamVer + 1 end
+        if oam[i] ~= v then
+          oam[i] = v; memVer = memVer + 1; oamVer = oamVer + 1
+          local sp = (i - 512) * 4
+          for q = sp, sp + 3 do sprV[q] = sprV[q] + 1 end
+        end
       end
       latch.oamAddr = (a + 1) % 544
     elseif reg == 0x05 then setReg("bgmode", v)
@@ -174,7 +193,7 @@ function FA.NewSnesPPU()
       if latch.cgFlip == 0 then latch.cgLow = v; latch.cgFlip = 1
       else
         local c = latch.cgLow + (v % 128) * 256
-        if cgram[R.cgadd] ~= c then cgram[R.cgadd] = c; memVer = memVer + 1 end
+        if cgram[R.cgadd] ~= c then cgram[R.cgadd] = c; memVer = memVer + 1; cgV = cgV + 1 end
         R.cgadd = (R.cgadd + 1) % 256; latch.cgFlip = 0
       end
     elseif reg == 0x23 then setReg("w12sel", v) elseif reg == 0x24 then setReg("w34sel", v)
@@ -432,6 +451,60 @@ function FA.NewSnesPPU()
     end
   end
 
+  -- hi-res (modes 5/6) without mosaic: like renderBGSlow, but the tilemap entry is decoded once
+  -- per 16-dot tile and the character row once per 8-dot half, instead of for every pixel
+  ppu.hiresFast = 0
+  local function renderBGHires(n, bpp, y, zLo, zHi, palBase, C, Z, L, mask, hoff)
+    ppu.hiresFast = ppu.hiresFast + 1
+    local sc = R.bgsc[n]
+    local mapBase = floor(sc / 4) * 2048
+    local wide, tall = sc % 2 == 1, floor(sc / 2) % 2 == 1
+    local big = floor(R.bgmode / 2 ^ (4 + n)) % 2 == 1
+    local th = big and 16 or 8
+    local tileBytes = bpp * 8
+    local charTile = (R.nba[n] * 8192) / tileBytes
+    local tileMod = 65536 / tileBytes
+    local rowf = ROW[bpp]
+    local yy = y
+    if R.setini % 2 == 1 then yy = yy * 2 end
+    yy = yy + R.vofs[n]
+    local xx = (hoff or 0) + R.hofs[n] * 2
+    local ty, py = floor(yy / th), yy % th
+    local scY = tall and (floor(ty / 32) % 2) or 0
+    local rowBase = mapBase + scY * (wide and 4096 or 2048) + (ty % 32) * 64
+    local palMul = 2 ^ bpp
+    local lid = n + 1
+    local curTx, curHalf = nil, nil
+    local hf, r, tb, z, cbase, rowp
+    for x = 0, 255 do
+      local pxi = xx % 16
+      local tx = (xx - pxi) / 16
+      if tx ~= curTx then
+        curTx, curHalf = tx, nil
+        local scX = wide and (floor(tx / 32) % 2) or 0
+        local a = (rowBase + scX * 2048 + (tx % 32) * 2) % 65536
+        local e = vram[a] + vram[a + 1] * 256
+        hf = floor(e / 16384) % 2 == 1
+        local vf = e >= 32768
+        r = vf and (th - 1 - py) or py
+        tb = e % 1024 + (r >= 8 and 16 or 0)
+        z = (floor(e / 8192) % 2 == 1) and zHi or zLo
+        cbase = (bpp == 8) and 0 or (palBase + floor(e / 1024) % 8 * palMul)
+      end
+      local cx = hf and (15 - pxi) or pxi
+      local half = (cx - cx % 8) / 8
+      if half ~= curHalf then
+        curHalf = half
+        rowp = rowf((charTile + tb + half) % tileMod, r % 8)
+      end
+      local c = rowp[cx % 8]
+      if c ~= 0 and z > Z[x] and not (mask and mask[x]) then
+        C[x] = cbase + c; Z[x] = z; L[x] = lid
+      end
+      xx = xx + 2
+    end
+  end
+
   -- ------------------------------------------------------------ mode 7
   local function s13(v) return v >= 4096 and v - 8192 or v end
   local function clip10(v) -- the hardware clips the scroll-centre difference to 10 bits + sign
@@ -453,6 +526,21 @@ function FA.NewSnesPPU()
     local fx, fy, sa, sc = px0, py0, a, c
     if flipX then fx, fy, sa, sc = px0 + a * 255, py0 + c * 255, -a, -c end
     local wrap = over < 2
+    if sc == 0 and wrap and not extbg and not mask and not ppu.slowM7 then
+      -- no rotation (the common scaling/perspective case): the whole line reads one map row
+      ppu.m7Fast = (ppu.m7Fast or 0) + 1
+      local py = ((fy - fy % 256) / 256) % 1024
+      local ly = py % 8
+      local rowT, lyo = (py - ly) * 32, ly * 16 + 1
+      for x = 0, 255 do
+        local px = ((fx - fx % 256) / 256) % 1024
+        fx = fx + sa
+        local lx = px % 8
+        local col = vram[vram[rowT + (px - lx) / 4] * 128 + lyo + lx * 2]
+        if col ~= 0 and z > Z[x] then C[x] = col; Z[x] = z; L[x] = 1 end
+      end
+      return
+    end
     for x = 0, 255 do
       local px = (fx - fx % 256) / 256
       local py = (fy - fy % 256) / 256
@@ -590,7 +678,10 @@ function FA.NewSnesPPU()
           elseif n == 1 and R.setini % 128 >= 64 then renderM7(y, 0, C, Z, L, winMask and winMask[n], true, zz[1], zz[2]) end
         else
           local palBase = (mode == 0) and n * 32 or 0
-          if hires or floor(R.mosaic / 2 ^ n) % 2 == 1 then
+          local mos = floor(R.mosaic / 2 ^ n) % 2 == 1
+          if hires and not mos and not ppu.slowHires then
+            renderBGHires(n, bpp, y, zz[1], zz[2], palBase, C, Z, L, winMask and winMask[n], hoff)
+          elseif hires or mos then
             renderBGSlow(n, bpp, y, zz[1], zz[2], palBase, C, Z, L, winMask and winMask[n], hires, hoff)
           else
             renderBG(n, bpp, y, zz[1], zz[2], palBase, C, Z, L, winMask and winMask[n])
@@ -613,12 +704,96 @@ function FA.NewSnesPPU()
     end
   end
 
+  -- What line y reads from memory, as one number plus the exact sprite list: CGRAM; for each
+  -- shown background its tilemap row's VRAM blocks (or the whole map when mosaic/hi-res/mode 7)
+  -- and its character chunks; the sprites on the line with their OAM versions and the sprite
+  -- character chunks. Registers are covered by regHash.
+  local lineObj = {}
+  for r = 0, 238 do lineObj[r] = { n = -1 } end
+  local function on(mask, n) return floor(mask / 2 ^ n) % 2 == 1 end
+  local function lineMemSig(y)
+    local mode = R.bgmode % 8
+    local sig = cgV * 7
+    local tm, ts = R.tm, R.ts
+    if mode == 7 then
+      if on(tm, 0) or on(ts, 0) or on(tm, 1) or on(ts, 1) then
+        sig = sig + (vchunk[0] + vchunk[1] + vchunk[2] + vchunk[3]) * 13
+      end
+    else
+      local bpps = BPP[mode]
+      local hires = mode == 5 or mode == 6
+      for n = 0, 3 do
+        local bpp = bpps[n + 1]
+        if bpp > 0 and (on(tm, n) or on(ts, n)) then
+          local sc = R.bgsc[n]
+          local mapBase = floor(sc / 4) * 2048
+          local wide, tall = sc % 2 == 1, floor(sc / 2) % 2 == 1
+          local wt = 17 + n * 4
+          if hires or on(R.mosaic, n) then
+            for k = 0, (wide and 2 or 1) * (tall and 2 or 1) * 2 - 1 do
+              sig = sig + vblk[(floor(mapBase / 1024) + k) % 64] * wt
+            end
+          else
+            local big = floor(R.bgmode / 2 ^ (4 + n)) % 2 == 1
+            local tsz = big and 16 or 8
+            local ty = floor((y + R.vofs[n]) / tsz)
+            local scY = tall and (floor(ty / 32) % 2) or 0
+            local rowBase = mapBase + scY * (wide and 4096 or 2048) + (ty % 32) * 64
+            sig = sig + vblk[floor(rowBase / 1024) % 64] * wt
+            if wide then sig = sig + vblk[floor((rowBase + 2048) / 1024) % 64] * (wt + 1) end
+          end
+          local c0 = floor(R.nba[n] * 8192 / 8192)
+          local cw = 31 + n * 4
+          for k = 0, (bpp == 2 and 2 or (bpp == 4 and 4 or 8)) - 1 do sig = sig + vchunk[(c0 + k) % 8] * cw end
+        end
+      end
+    end
+    if on(tm, 4) or on(ts, 4) then
+      local obsel = R.obsel
+      local c0 = (obsel % 8) * 2
+      local gap = floor(obsel / 8) % 4 + 1
+      sig = sig + (vchunk[c0 % 8] + vchunk[(c0 + 1) % 8]) * 43 + vchunk[(c0 + 1 + gap) % 8] * 47
+    end
+    return sig
+  end
+  -- the sprites on line y (same rule as renderOBJ) compared with, then stored into, rec
+  local function sameSprites(y, rec)
+    local obsel = R.obsel
+    local sz = OBJSIZE[floor(obsel / 32)]
+    local oi = floor(R.setini / 2) % 2 == 1
+    if bVer ~= oamVer or bObsel ~= obsel or bOi ~= oi then
+      buildBuckets(sz, oi); bVer, bObsel, bOi = oamVer, obsel, oi
+    end
+    local first = (R.oamprio == 1) and floor(latch.oamAddr / 2) % 128 or 0
+    local list = bucket[y]
+    local cnt = list.n
+    local same = rec.n == cnt and rec.first == first
+    if same then
+      for j = 1, cnt do
+        local i = list[j]
+        if rec[2 * j - 1] ~= i or rec[2 * j] ~= sprV[i] then same = false; break end
+      end
+    end
+    if not same then
+      rec.n, rec.first = cnt, first
+      for j = 1, cnt do local i = list[j]; rec[2 * j - 1] = i; rec[2 * j] = sprV[i] end
+    end
+    return same
+  end
+
   local function renderLine(y)
     local row = y - 1
     if row >= lines then return end
     -- skip lines whose inputs are identical to the previous frame
-    if lineSig[row] == regHash and lineMem[row] == memVer then ppu.skipped = ppu.skipped + 1; return end
-    lineSig[row], lineMem[row] = regHash, memVer
+    local mem = lineMemSig(y)
+    local objOn = on(R.tm, 4) or on(R.ts, 4)
+    local rec = lineObj[row]
+    local spritesSame
+    if objOn then spritesSame = sameSprites(y, rec) else spritesSame = rec.n == -1; rec.n = -1 end
+    if not ppu.noCache and lineSig[row] == regHash and lineMem[row] == mem and spritesSame then
+      ppu.skipped = ppu.skipped + 1; return
+    end
+    lineSig[row], lineMem[row] = regHash, mem
     ppu.rendered = ppu.rendered + 1
     local inidisp = R.inidisp
     local base = row * 256
@@ -757,6 +932,10 @@ function FA.NewSnesPPU()
     for k in pairs(rc8) do rc8[k] = nil end
     lines = (R.setini % 8 >= 4) and 239 or 224
     memVer = memVer + 1
+    for i = 0, 63 do vblk[i] = vblk[i] + 1 end
+    for i = 0, 7 do vchunk[i] = vchunk[i] + 1 end
+    for i = 0, 127 do sprV[i] = sprV[i] + 1 end
+    cgV = cgV + 1
     regHash = regHash + 1
     ppu.invalidate()
   end

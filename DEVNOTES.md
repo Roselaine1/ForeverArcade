@@ -244,6 +244,69 @@ WoW plays only pre-existing .ogg/.mp3 files (PlaySoundFile, StopSound(handle, fa
   to 2 machine frames per update and draws only the last (automatic frame skip), and shows
   "% speed" under the buttons.
 
+## Speed round 2 (1.9.0) and the checklist for a new system
+Every speed-up below gives the same results as before. Each has an off switch, and a lockstep
+test runs the machine twice (speed-ups off and on) over public ROMs, comparing state and pictures
+after every frame. Measured in desktop Lua 5.1:
+- **NES CPU block recompiler** (`tools/gen_cpu.py` -> `Core/CPU.lua`):
+  - **Blocks:** ROM code from $8000-$FFFF becomes Lua functions, keyed by PC plus the physical
+    PRG offset, so bank switches pick other blocks. Blocks never cross an 8 KB slot.
+  - **What a block does:** constant operands; zero page, stack and constant RAM addresses become
+    `ram[]` accesses. Blocks check the budget after every instruction, exactly where the
+    interpreter would stop. They end after any store that might reach I/O or a mapper, and they
+    leave PHP/PLP/CLI/SEI/RTI/BRK to the interpreter.
+  - **Code in RAM** is always interpreted.
+  - **Switches and test:** `cpu.jit`, `cpu.idle`; `tests/test_cpu_jit.py` (93 ROMs).
+  - **Result:** NES CPU 3-4 ms -> 0.7-1.6 ms per frame.
+- **Idle-loop skipping** (NES, SNES main CPU, SNES sound CPU):
+  - **The rule:** take a loop that comes back to its start with every register equal to the last
+    time, with no writes and no "volatile" reads in between. Nothing can change it until the next
+    event, because interrupts and I/O state only change between `run()` calls. So whole
+    iterations are skipped by adding their cycles.
+  - **What the bus counts:** writes, plus volatile reads, which return time-dependent values or
+    change state on read:
+    - NES: $2007, $4016/7, mapper read hooks;
+    - SNES: $2137-$21FF, $4016/7, $4212.
+  - **The sound CPU** may skip up to the next timer tick (`nextTimerTick`). Its clock is kept in
+    whole cycles (`spcCatchUp` floors its target), so the timer arithmetic stays exact.
+  - **Switches and test:** `cpu.idle`, `spc.idle`; `tests/test_snes_idle.py` (42 ROMs).
+  - **Result:** a music demo went from 5.9 to 1.4 ms per frame.
+- **NES scrolling:**
+  - each nametable tile row is decoded once per fine-y into a 256-pixel row, keyed by the row's
+    versions, CHR version and banks, and also kept in final colours;
+  - scrolled lines copy from the one or two rows they span, and sprite-free lines are committed
+    straight from the colour rows.
+  - Switch `ppu.noRowBuf`; `tests/test_line_cache.py`.
+  - **A bug the test caught:** a row's colour copy must be tied to that row's build (`gen`).
+    Otherwise a mid-frame CHR bank switch shows stale colours.
+- **SNES per-line invalidation:**
+  - **Signature:** a line's signature is `regHash` plus a positive weighted sum of the versions it
+    reads:
+    - CGRAM;
+    - per shown background, the tilemap row's 1 KB VRAM blocks (the whole map for hi-res or
+      mosaic) and its character 8 KB chunks;
+    - sprite character chunks.
+  - **Sprites:** the exact sprite list on the line, with per-sprite OAM versions.
+  - **Why it's sound:** versions only go up, so the sum changes whenever anything the line shows
+    does.
+  - **Result:** a moving sprite redraws only its lines, not all 224 (`tests/test_snes_linecache.py`).
+  - **Also:** a per-tile hi-res background path (modes 5/6 without mosaic: 70 -> 35 ms per frame
+    in a mode 5 game), and a no-rotation mode 7 path. Switches `ppu.noCache`, `ppu.slowHires`,
+    `ppu.slowM7`.
+- **Checklist for a new system (Game Boy etc.):**
+  1. Write the interpreter first, with a cycle budget per `run()`.
+  2. Keep interrupts and I/O changes between `run()` calls.
+  3. Add idle-loop skipping with bus counters for writes and volatile reads; for timers, skip only
+     up to the next tick.
+  4. Add a block recompiler for ROM code: blocks keyed by the physical bank offset, ending after
+     I/O stores and checking the budget per instruction.
+  5. On the picture side:
+     - a per-line signature built from monotonic versions;
+     - decoded tile rows;
+     - scrolled lines copied from row buffers;
+     - only changed 8-pixel strips marked dirty (`UI/Screen.lua` draws only those).
+  6. Give each technique an off switch and a lockstep equivalence test from the start.
+
 ## Ideas / next steps
 - SNES sound: stereo files (pan buckets), PMON. Graphics: offset-per-tile, SA-1/Super FX/DSP-1.
 - MMC5 vertical split, FDS (needs the user's own BIOS), rewind.
