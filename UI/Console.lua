@@ -351,7 +351,7 @@ function FA.NewConsole(main, M, db)
   local function instant() return db.effects == false or M.isFull() or hidden end
   local function clunkSound()
     if db.sound ~= false and PlaySound and SOUNDKIT then
-      pcall(PlaySound, SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856, "Master")
+      pcall(PlaySound, SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856, FA.SOUND_CHANNEL)
     end
   end
 

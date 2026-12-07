@@ -146,7 +146,7 @@ function FA.NewMonitor(main, opts)
     led:ClearAllPoints(); led:SetSize(32 * b, 32 * b)
     led:SetPoint("CENTER", main, "TOPLEFT", BZ.led.x * b, cy)
     local k = M.parts.knob
-    k:ClearAllPoints(); k:SetSize(24 * b, 24 * b)
+    k:ClearAllPoints(); k:SetSize(32 * b, 32 * b)
     k:SetPoint("CENTER", main, "TOPLEFT", W - BZ.knob.x * b, cy)
     local g = M.parts.grip
     g:ClearAllPoints(); g:SetSize(16 * b, 16 * b)
@@ -337,17 +337,41 @@ function FA.NewMonitor(main, opts)
   plateText:SetShadowColor(1, 1, 1, 0.35); plateText:SetShadowOffset(0.5, -0.5)
   M.parts.plateText = plateText
 
+  -- volume knob: scroll or drag to turn it, click to mute
   local knob = CreateFrame("Button", nil, main)
   knob:SetFrameLevel(L0 + 12)
   local knobTex = knob:CreateTexture(nil, "ARTWORK")
   knobTex:SetAllPoints()
-  knobTex:SetTexCoord(0, 48 / 64, 0, 48 / 64)
+  knobTex:SetTexture(KNOB .. "knob")
   M.parts.knobTex = knobTex
-  knob:SetScript("OnClick", function() if opts.onKnob then opts.onKnob() end end)
-  tip(knob, "Volume: click to mute or unmute.")
+  knob:EnableMouseWheel(true)
+  knob:SetScript("OnMouseWheel", function(_, delta) if opts.onKnobTurn then opts.onKnobTurn(delta * 0.05) end end)
+  knob:SetScript("OnMouseDown", function(self)
+    local _, y0 = GetCursorPosition()
+    local start = opts.knobLevel and opts.knobLevel() or 0
+    self.dragged = false
+    self:SetScript("OnUpdate", function()
+      local _, y = GetCursorPosition()
+      local _, ph = GetPhysicalScreenSize()
+      local dy = (y - y0) * (ph or 1080) / 768          -- physical pixels moved up
+      if not self.dragged and math.abs(dy) < 3 then return end
+      self.dragged = true
+      if opts.onKnobSet then opts.onKnobSet(start + dy / 200) end
+    end)
+  end)
+  knob:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+  knob:SetScript("OnClick", function(self)
+    if self.dragged then self.dragged = false; return end
+    if opts.onKnob then opts.onKnob() end
+  end)
+  tip(knob, "Volume: scroll or drag up/down to turn it. Click to mute.")
   M.parts.knob = knob
-  function M.setKnob(on) knobTex:SetTexture(KNOB .. (on and "knob_on" or "knob_off")) end
-  M.setKnob(true)
+  -- the pointer turns from 7 o'clock (silent or muted) to 5 o'clock (full)
+  function M.setKnob(on, level)
+    local v = on and (level or 1) or 0
+    knobTex:SetRotation(math.rad((0.5 - v) * 270))
+  end
+  M.setKnob(true, 0.8)
 
   -- resize grip: drag to a whole picture size; double-click for the biggest that fits
   local function makeGrip()

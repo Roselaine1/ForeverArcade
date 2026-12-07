@@ -321,12 +321,17 @@ end
 
 MOCK.sounds, MOCK.stops, MOCK.now, MOCK.uisounds = {}, 0, 0, {}
 local nextHandle = 0
+MOCK.soundChannels, MOCK.uisoundChannels = {}, {}
 function PlaySoundFile(path, channel)
   nextHandle = nextHandle + 1
   table.insert(MOCK.sounds, path)
+  table.insert(MOCK.soundChannels, channel or "SFX")
   return true, nextHandle
 end
-function PlaySound(id) table.insert(MOCK.uisounds, id); return true end
+function PlaySound(id, channel)
+  table.insert(MOCK.uisounds, id); table.insert(MOCK.uisoundChannels, channel or "SFX")
+  return true
+end
 SOUNDKIT = { IG_MAINMENU_OPTION_CHECKBOX_ON = 856, U_CHAT_SCROLL_BUTTON = 1115 }
 function StopSound(h, fade) MOCK.stops = MOCK.stops + 1 end
 function GetTime() return MOCK.now end
@@ -339,8 +344,8 @@ function MOCK.setCursorPhysical(x, y)
   MOCK.cursor[1], MOCK.cursor[2] = x * k, y * k
 end
 function Object:EnableGamePadButton(on) self._pad = on end
-MOCK.cvars = { GamePadEnable = "0" }
-function GetCVar(k) return MOCK.cvars[k] end
-function SetCVar(k, v) MOCK.cvars[k] = v end
+MOCK.cvars = { GamePadEnable = "0", Sound_AmbienceVolume = "0.6", Sound_EnableAmbience = "1" }
+function GetCVar(k) local v = MOCK.cvars[k]; return v ~= nil and tostring(v) or nil end
+function SetCVar(k, v) MOCK.cvars[k] = tostring(v) end
 MOCK.stick = nil
 C_GamePad = { GetDeviceMappedState = function() if MOCK.stick then return { sticks = { MOCK.stick } } end end }

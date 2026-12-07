@@ -31,7 +31,7 @@ def load(pw=1920, ph=1080, ui=1.0, data=None, db=None):
         a.name = name; a.meta = L.table_from(meta); a.load = ld
         titles.append(meta.get('X-FA-Game'))
     if db is not None:
-        G.ForeverArcadeDB = L.table_from(db)
+        G.ForeverArcadeDB = L.table_from(db, recursive=True)
     G.MOCK.fire('ADDON_LOADED', 'ForeverArcade')
     return L, G, FA, titles
 

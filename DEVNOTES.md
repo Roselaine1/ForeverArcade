@@ -54,6 +54,10 @@ addon) holds only what players need. Dev scripts find the addon at the repo root
     badge. Art and layout numbers come from `tools/build_console_art.py`, which writes
     `Media/Console/*.tga` and `UI/ConsoleArt.lua` (edit the script, never those files).
     `UI/Menu.lua`: right-click menu (MenuUtil, or a plain list).
+  - `UI/Volume.lua`: WoW has no per-sound volume, so all sound plays on `FA.SOUND_CHANNEL`
+    (Ambience) and, while the TV is shown, `Sound_AmbienceVolume`/`Sound_EnableAmbience` follow
+    `db.volume`; the user's values are kept in `db.savedCV` and put back on hide, logout and at
+    the next login (crash). Same scheme as Tides Aloft.
   - `UI/Main.lua`: wiring, library (scans addons for `## X-FA-Game`, `## X-FA-System`), input,
     saves, minimap, slash. Picking a game: eject old cartridge, make the machine, insert, start it
     under the TV's switch-on effect (`pickSeq` drops callbacks of older picks). Machines share one interface: `frame(render)`, `setButtons(p1, p2)`,

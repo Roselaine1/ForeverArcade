@@ -44,7 +44,7 @@ def test_console_files():
     for c in COLOURS:
         for part in ('deck', 'button_up', 'button_down', 'turbo_off', 'turbo_on', 'port', 'slot', 'display'):
             assert '%s_%s' % (c, part) in names, (c, part)
-    for part in ('cart', 'plug_pad', 'plug_gun', 'knob_on', 'knob_off'):
+    for part in ('cart', 'plug_pad', 'plug_gun', 'knob'):
         assert part in names, part
     for n in names:
         im = check_tga(os.path.join(ROOT, 'Media', 'Console', n + '.tga'))

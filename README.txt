@@ -1,4 +1,4 @@
-FOREVER ARCADE 1.7.0 - an NES and SNES emulator for WoW: Forever
+FOREVER ARCADE 1.8.0 - an NES and SNES emulator for WoW: Forever
 by Rose Laine
 
 INSTALL
@@ -56,12 +56,19 @@ The game plays on a little TV standing on a console:
   Green display    what's happening and the speed (100% = full speed)
   NES / SNES       the system of the game that's in
   Power button     switches the TV off (the game pauses and keeps its save)
-  Volume knob      sound on/off (also /arcade sound)
+  Volume knob      scroll or drag up/down to turn it, click to mute
+                   (also /arcade volume 0-100 and /arcade sound)
   Corner grip      drag to resize; the picture always stays sharp. Double-click: biggest
 F11 (or /arcade full) switches full screen on and off. Right-click the TV or console for
 the menu: casing colour (beige, charcoal, black or off), scanlines, effects, picture size,
 two players, light gun, drums and controls. Drag the casing to move the TV.
 Battery saves (games that save on the cartridge) are kept automatically.
+
+VOLUME
+WoW can't set the volume of single sounds, so Forever Arcade plays on WoW's Ambience
+channel and, while the TV is open, sets that channel to the knob. Your own Ambience
+setting comes back when you close the TV (and at logout, or the next login if WoW
+crashed). While the TV is open, WoW's ambient sounds (wind, rain) follow the knob too.
 
 SNES SOUND (SOUND PACKS)
 WoW can only play sound files that were already there when it started, so SNES music

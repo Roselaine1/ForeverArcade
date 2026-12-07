@@ -108,7 +108,7 @@ function FA.NewSnesAudio()
     local f, len = fileFor(key)
     if not len then stats.missing = stats.missing + 1; return nil end
     if not A.enabled then return nil end
-    local ok, h = PlaySoundFile(pack.dir .. f .. ".ogg", "Master")
+    local ok, h = PlaySoundFile(pack.dir .. f .. ".ogg", FA.SOUND_CHANNEL)
     if not ok then return nil end
     stats.played = stats.played + 1
     return h, len / 100

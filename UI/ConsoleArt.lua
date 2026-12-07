@@ -47,10 +47,9 @@ FA.CONSOLE_ART = {
     charcoal_slot = { w = 176, h = 10, tw = 512, th = 32 },
     charcoal_turbo_off = { w = 30, h = 16, tw = 64, th = 32 },
     charcoal_turbo_on = { w = 30, h = 16, tw = 64, th = 32 },
-    knob_off = { w = 24, h = 24, tw = 64, th = 64 },
-    knob_on = { w = 24, h = 24, tw = 64, th = 64 },
+    knob = { w = 32, h = 32, tw = 64, th = 64 },
     plug_gun = { w = 18, h = 34, tw = 64, th = 128 },
     plug_pad = { w = 18, h = 34, tw = 64, th = 128 },
   },
-  files = { "beige_button_down", "beige_button_up", "beige_deck", "beige_display", "beige_port", "beige_slot", "beige_turbo_off", "beige_turbo_on", "black_button_down", "black_button_up", "black_deck", "black_display", "black_port", "black_slot", "black_turbo_off", "black_turbo_on", "cart", "charcoal_button_down", "charcoal_button_up", "charcoal_deck", "charcoal_display", "charcoal_port", "charcoal_slot", "charcoal_turbo_off", "charcoal_turbo_on", "knob_off", "knob_on", "plug_gun", "plug_pad" },
+  files = { "beige_button_down", "beige_button_up", "beige_deck", "beige_display", "beige_port", "beige_slot", "beige_turbo_off", "beige_turbo_on", "black_button_down", "black_button_up", "black_deck", "black_display", "black_port", "black_slot", "black_turbo_off", "black_turbo_on", "cart", "charcoal_button_down", "charcoal_button_up", "charcoal_deck", "charcoal_display", "charcoal_port", "charcoal_slot", "charcoal_turbo_off", "charcoal_turbo_on", "knob", "plug_gun", "plug_pad" },
 }

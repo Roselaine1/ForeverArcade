@@ -452,12 +452,23 @@ local function cyclePort2()
     setZapper(false); flash("1 PLAYER")
   end
 end
-local function toggleSound()
-  db.sound = not db.sound
+local volume -- FA.NewVolume(db), made on ADDON_LOADED
+local function setSound(on)
+  db.sound = on and true or false
   audio.enabled = db.sound; snesAudio.enabled = db.sound
   if not db.sound then audio.stopAll(); snesAudio.stopAll() end
-  monitor.setKnob(db.sound)
+  monitor.setKnob(db.sound, volume.level())
+end
+local function toggleSound()
+  setSound(not db.sound)
   flash(db.sound and "SOUND ON" or "SOUND OFF")
+end
+-- the volume knob (and /arcade volume, the menu): turning it also unmutes
+local function setVolume(v)
+  v = volume.set(v)
+  if not db.sound and v > 0 then setSound(true) end
+  monitor.setKnob(db.sound, v)
+  flash("VOLUME " .. floor(v * 100 + 0.5) .. "%")
 end
 local function toggleGames()
   if library:IsShown() and nes then library:Hide() else releaseKeyboard(); refreshLibrary(); library:Show() end
@@ -494,6 +505,13 @@ function FA.MenuEntries()
     add({ check = true, text = n .. "x", get = function() return db.pixelScale == n end,
           fn = function() db.pixelScale = n; monitor.apply() end })
   end
+  add({ title = "Sound" })
+  for _, pct in ipairs({ 25, 50, 75, 100 }) do
+    add({ check = true, text = "Volume " .. pct .. "%",
+          get = function() return db.sound and floor(volume.level() * 100 + 0.5) == pct end,
+          fn = function() setVolume(pct / 100) end })
+  end
+  add({ check = true, text = "Mute", get = function() return not db.sound end, fn = toggleSound })
   add({ divider = true })
   add({ check = true, text = "Two Players", get = function() return db.twoPlayer end,
         fn = function() setTwoPlayer(not db.twoPlayer) end })
@@ -646,6 +664,7 @@ function onUpdate(self, elapsed)
 end
 
 frame:SetScript("OnHide", function()
+  volume.restore()
   if nes and not paused then
     paused = true; console.setPaused(true)
   end
@@ -654,6 +673,7 @@ frame:SetScript("OnHide", function()
   releaseKeyboard()
 end)
 frame:SetScript("OnShow", function()
+  volume.apply()
   monitor.apply()
   if not nes then refreshLibrary(); library:Show() end
   setStatus()
@@ -732,8 +752,13 @@ ev:SetScript("OnEvent", function(_, event, arg)
     if db.sound == nil then db.sound = true end
     audio.enabled = db.sound; snesAudio.enabled = db.sound
     db.snesNotes = db.snesNotes or {}
+    volume = FA.NewVolume(db)
+    volume.restore()   -- settings left over from a crash with the TV open
     monitor = FA.NewMonitor(frame, {
       db = db,
+      onKnobTurn = function(d) setVolume(volume.level() + d) end,
+      onKnobSet = function(v) setVolume(v) end,
+      knobLevel = function() return volume.level() end,
       extraBottom = A.below - BZ.chin + A.deckH + A.shadow,
       minWidth = 660,
       onKnob = toggleSound,
@@ -746,7 +771,7 @@ ev:SetScript("OnEvent", function(_, event, arg)
     console.on.pause, console.on.save, console.on.load = togglePause, saveState, loadState
     console.on.turbo, console.on.port2 = toggleTurbo, cyclePort2
     frame.monitor, frame.console = monitor, console
-    monitor.setKnob(db.sound)
+    monitor.setKnob(db.sound, volume.level())
     FA.RefreshToggles()
     rebuildKeys()
     monitor.apply()
@@ -755,6 +780,7 @@ ev:SetScript("OnEvent", function(_, event, arg)
     mini:SetShown(not db.hideMinimap)
   elseif event == "PLAYER_LOGOUT" then
     saveSram()
+    if volume then volume.restore() end
   elseif event == "PLAYER_REGEN_DISABLED" then
     -- entering combat: stop eating keystrokes so your keybinds work
     if capture then releaseKeyboard(); Print("combat started, keyboard released."); flash("COMBAT: KEYS RELEASED", 3) end
@@ -808,6 +834,9 @@ SlashCmdList.FOREVERARCADE = function(msg)
     rebuildKeys(); Print("controls reset.")
   elseif cmd == "SOUND" then
     toggleSound()
+  elseif cmd == "VOLUME" then
+    local n = tonumber(a)
+    if n then setVolume(n / 100) else Print("volume " .. floor(volume.level() * 100 + 0.5) .. "%. Change it with /arcade volume 0-100, or turn the knob on the TV.") end
     Print("sound " .. (db.sound and "on." or "off."))
   elseif cmd == "SOUNDPACK" then
     if not (current and sys == SYS.SNES) then
@@ -841,7 +870,7 @@ SlashCmdList.FOREVERARCADE = function(msg)
     Print("/arcade bind <BUTTON> <KEY> - change a control of the running system (NES: UP DOWN LEFT RIGHT A B START SELECT; SNES adds X Y L R)")
     Print("/arcade resetbinds - default controls")
     Print("/arcade soundpack - SNES sound: what's been learned and how to build the sound pack")
-    Print("/arcade sound - sound on/off   /arcade drums - sample drums on/off")
+    Print("/arcade sound - sound on/off   /arcade volume 0-100   /arcade drums - sample drums on/off")
     Print("/arcade 2p - two players   /arcade bind2 <BUTTON> <KEY> - player 2 control")
     Print("/arcade zapper - light gun for this game (aim with mouse, click to shoot)")
     Print("/arcade gamepad - turn WoW's controller support on/off")

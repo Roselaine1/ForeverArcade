@@ -105,6 +105,9 @@ def render(L, path=None, region=None, bg=(46, 52, 64)):
                 if fy: crop = crop.transpose(Image.FLIP_TOP_BOTTOM)
                 filt = Image.NEAREST if str(o._filter) == 'NEAREST' else Image.BILINEAR
                 patch = crop.resize((X1 - X0, Y1 - Y0), filt)
+                if o._rot:   # SetRotation: counter-clockwise about the centre
+                    import math
+                    patch = patch.rotate(math.degrees(float(o._rot)), resample=Image.BICUBIC)
                 a = np.asarray(patch).astype(np.float32)
                 a[..., :3] *= np.array(vcol[:3]); a[..., 3] *= vcol[3] * alpha
                 patch = Image.fromarray(a.clip(0, 255).astype(np.uint8))

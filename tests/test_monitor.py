@@ -127,7 +127,9 @@ def test_knob_and_colour():
     k.Click(k)
     assert log.knob == 1
     M.setKnob(False)
-    assert 'knob_off' in str(M.parts.knobTex._tex)
+    assert abs(float(M.parts.knobTex._rot) - math.radians(135)) < 1e-9, 'muted: pointer at the bottom left'
+    M.setKnob(True, 1.0)
+    assert abs(float(M.parts.knobTex._rot) + math.radians(135)) < 1e-9, 'full: pointer at the bottom right'
     db.casing = 'charcoal'; M.apply()
     assert all('charcoal_' in str(t._tex) for t in M.parts.casing.values() if t.IsVisible(t))
     db.casing = 'off'; M.apply()

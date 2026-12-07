@@ -52,7 +52,7 @@ function FA.NewAudio()
     apu.voices(voices)
     local rate, len = apu.takeDrum()
     if rate and au.enabled and au.drums and now - lastDrum > 0.045 then
-      local ok, h = PlaySoundFile(DIR .. FA.DrumKey(rate, len) .. ".ogg", "Master")
+      local ok, h = PlaySoundFile(DIR .. FA.DrumKey(rate, len) .. ".ogg", FA.SOUND_CHANNEL)
       if ok then drumHandle = h end
       lastDrum = now
     end
@@ -63,7 +63,7 @@ function FA.NewAudio()
         local old, same = c.h, key == c.key
         c.h = nil
         if key then
-          local ok, h = PlaySoundFile(DIR .. key .. ".ogg", "Master")
+          local ok, h = PlaySoundFile(DIR .. key .. ".ogg", FA.SOUND_CHANNEL)
           if ok then c.h = h end
           c.t = now
         end

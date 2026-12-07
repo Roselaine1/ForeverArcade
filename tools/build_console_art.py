@@ -197,22 +197,22 @@ def plug(name, colour):
     save(name, grain(img, name, 2), w, h)
 
 
-def knob(name, angle_deg):
+def knob(name):
+    # a round knob centred in its texture (so WoW can rotate it), pointer straight up
     import math
-    w = h = 24
+    w = h = 32
+    c = 16
     img = canvas(w, h)
     d = ImageDraw.Draw(img)
-    d.ellipse(R(0.5, 1.5, 23.5, 23.5), fill=(0, 0, 0, 90))
-    d.ellipse(R(0.5, 0.5, 22.5, 22.5), fill=(46, 44, 40, 255))
+    d.ellipse(R(c - 11.5, c - 10.5, c + 11.5, c + 12.5), fill=(0, 0, 0, 90))
+    d.ellipse(R(c - 11.5, c - 11.5, c + 11.5, c + 11.5), fill=(46, 44, 40, 255))
     for i in range(24):
         a = math.radians(i * 15)
-        x0, y0 = 11.5 + math.cos(a) * 9.5, 11.5 + math.sin(a) * 9.5
-        x1, y1 = 11.5 + math.cos(a) * 11, 11.5 + math.sin(a) * 11
-        d.line(R(x0, y0, x1, y1), fill=(84, 80, 72, 255), width=T)
-    d.ellipse(R(3.5, 3.5, 19.5, 19.5), fill=(66, 63, 58, 255))
-    d.ellipse(R(5, 4.5, 16, 14), fill=(78, 75, 69, 255))
-    a = math.radians(angle_deg)
-    d.line(R(11.5, 11.5, 11.5 + math.cos(a) * 7.5, 11.5 - math.sin(a) * 7.5), fill=(236, 230, 214, 255), width=round(1.8 * T))
+        d.line(R(c + math.cos(a) * 9.5, c + math.sin(a) * 9.5, c + math.cos(a) * 11, c + math.sin(a) * 11),
+               fill=(84, 80, 72, 255), width=T)
+    d.ellipse(R(c - 8, c - 8, c + 8, c + 8), fill=(66, 63, 58, 255))
+    d.ellipse(R(c - 6.5, c - 7, c + 4.5, c + 2.5), fill=(78, 75, 69, 255))
+    d.line(R(c, c, c, c - 7.5), fill=(236, 230, 214, 255), width=round(1.8 * T))
     save(name, grain(img, name, 1.5), w, h)
 
 
@@ -243,7 +243,6 @@ for cname, c in COLOURS.items():
 cart()
 plug('plug_pad', (36, 36, 40))
 plug('plug_gun', (214, 108, 34))
-knob('knob_on', 50)
-knob('knob_off', 220)
+knob('knob')
 lua()
 print('wrote', len(FILES), 'textures to', OUT)
