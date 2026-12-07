@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fa_env
 
 SCREENS = [(1366, 768, 1.0), (1920, 1080, 1.0), (2560, 1440, 1.0), (3840, 2160, 1.0), (1920, 1080, 0.64), (2560, 1440, 0.8)]
-CONSOLE_BELOW = 112 - 104 + 92 + 8   # deck below the chin, in design units
+CONSOLE_BELOW = 103 - 104 + 92 + 8   # deck below the chin, in design units
 
 
 def tv(pw, ph, ui, db=None):
@@ -146,6 +146,137 @@ def test_grip_snaps():
     assert M.n == 2 and db.pixelScale == 2, (M.n, db.pixelScale)
     l2, b2, w2, h2 = G.MOCK.rect(scr)
     assert abs(l2 - l) <= 2 and abs((b2 + h2) - (b + h)) <= 2, 'top-left corner should stay put'
+
+
+# ---------------------------------------------------------------- the console (UI/Console.lua)
+MAKE_TVC = '''function(FA, db)
+  local main = CreateFrame("Frame", "TestTV", UIParent)
+  main:SetSize(256, 240); main:SetPoint("CENTER")
+  local scr = CreateFrame("Frame", nil, main); scr:SetAllPoints(main)
+  local A = FA.CONSOLE_ART
+  local M = FA.NewMonitor(main, { db = db, extraBottom = A.below - FA.BEZEL.chin + A.deckH + A.shadow, minWidth = 660 })
+  local C = FA.NewConsole(main, M, db)
+  local log = {}
+  for _, k in ipairs({ "games", "reset", "pause", "save", "load", "turbo", "port2" }) do
+    C.on[k] = function() log[k] = (log[k] or 0) + 1 end
+  end
+  M.apply()
+  return main, scr, M, C, log
+end'''
+
+
+def tvc(pw=1920, ph=1080, ui=1.0, db=None):
+    L, G, FA, _ = fa_env.load(pw, ph, ui)
+    db = L.table_from(db or {})
+    main, scr, M, C, log = L.eval(MAKE_TVC)(FA, db)
+    return L, G, FA, main, scr, M, C, log, db
+
+
+def inside(a, b, eps=0.51):
+    return a[0] >= b[0] - eps and a[1] >= b[1] - eps and a[0] + a[2] <= b[0] + b[2] + eps and a[1] + a[3] <= b[1] + b[3] + eps
+
+
+def overlap(a, b):
+    return a[0] < b[0] + b[2] - 0.5 and b[0] < a[0] + a[2] - 0.5 and a[1] < b[1] + b[3] - 0.5 and b[1] < a[1] + a[3] - 0.5
+
+
+def test_parts_inside_deck():
+    for pw, ph, ui in SCREENS:
+        L, G, FA, main, scr, M, C, log, db = tvc(pw, ph, ui)
+        deck = G.MOCK.rect(C.parts.deck)
+        names = ['slot', 'display', 'reset', 'pause', 'save', 'load', 'turbo', 'port1', 'port2', 'badge']
+        rects = {k: G.MOCK.rect(C.parts[k]) for k in names}
+        for k, r in rects.items():
+            assert r is not None and inside(r, deck), (pw, ph, ui, k, r, deck)
+        for i, a in enumerate(names):
+            for b_ in names[i + 1:]:
+                assert not overlap(rects[a], rects[b_]), (pw, ph, ui, a, b_, rects[a], rects[b_])
+        # the whole set is on screen
+        assert deck[1] >= -1 and deck[0] >= 0 and deck[0] + deck[2] <= pw, (pw, ph, ui, deck)
+
+
+def test_buttons_call_actions():
+    L, G, FA, main, scr, M, C, log, db = tvc()
+    for k, act in [('slot', 'games'), ('reset', 'reset'), ('pause', 'pause'), ('save', 'save'), ('load', 'load'),
+                   ('turbo', 'turbo'), ('port2', 'port2')]:
+        b = C.parts[k]; b.Click(b)
+        assert log[act] == 1, (k, act)
+
+
+def cart_top(G, C):
+    l, b, w, h = G.MOCK.rect(C.parts.cart)
+    return b + h
+
+
+def deck_top(G, C):
+    l, b, w, h = G.MOCK.rect(C.parts.deck)
+    return b + h
+
+
+def test_insert_timeline():
+    L, G, FA, main, scr, M, C, log, db = tvc()
+    landed = []
+    base_deck = deck_top(G, C)
+    C.insert('NES 15', lambda: landed.append(float(G.MOCK.now)))
+    t0 = float(G.MOCK.now)
+    tops, dips = [], []
+    for i in range(40):
+        G.MOCK.tick(0.02)
+        tops.append(cart_top(G, C) - deck_top(G, C)); dips.append(round(base_deck - deck_top(G, C), 6))
+    assert len(landed) == 1 and abs(landed[0] - t0 - 0.58) <= 0.04, (landed, t0)
+    assert all(b <= a + 1e-6 for a, b in zip(tops, tops[1:])), 'cartridge should only move down into the console'
+    assert max(dips) == 1 and dips[-1] == 0, (max(dips), dips[-1])
+    # at rest the cartridge sticks out 62 design units above the deck
+    want = 62 * float(M.b) * float(main.GetEffectiveScale(main)) * 1080 / 768
+    assert abs(tops[-1] - want) < 1.5, (tops[-1], want)
+    assert C.cartTitle() == 'NES 15' and C.parts.cartLabel._text == 'NES 15'
+
+
+def test_eject_then_insert():
+    L, G, FA, main, scr, M, C, log, db = tvc()
+    C.setCart('A')
+    gone = []
+    C.eject(lambda: (gone.append(1), C.insert('B', None)))
+    fa_env.tick(G, 1.2, 0.02)
+    assert gone == [1] and C.cartTitle() == 'B' and not C.animating()
+
+
+def test_effects_off():
+    L, G, FA, main, scr, M, C, log, db = tvc(db={'effects': False})
+    landed = []
+    C.insert('X', lambda: landed.append(1))
+    assert landed == [1] and not C.animating() and C.cartTitle() == 'X'
+
+
+def test_flash():
+    L, G, FA, main, scr, M, C, log, db = tvc()
+    C.setDisplay('PLAY 100%')
+    C.flash('SAVED')
+    assert C.parts.displayText._text == 'SAVED'
+    fa_env.tick(G, 2.6, 0.05)
+    assert C.parts.displayText._text == 'PLAY 100%'
+
+
+def test_flash_full_screen_goes_on_screen():
+    L, G, FA, main, scr, M, C, log, db = tvc()
+    M.setFullscreen(True)
+    assert not C.parts.deck.IsVisible(C.parts.deck)
+    C.flash('LOADED')
+    assert C.parts.osd.IsVisible(C.parts.osd) and C.parts.osd._text == 'LOADED'
+    fa_env.tick(G, 2.6, 0.05)
+    assert not C.parts.osd.IsVisible(C.parts.osd)
+
+
+def test_badge_turbo_ports_pause():
+    L, G, FA, main, scr, M, C, log, db = tvc()
+    C.setBadge('SNES'); assert C.parts.badge._text == 'SNES'
+    C.setBadge(None); assert (C.parts.badge._text or '') == ''
+    C.setTurbo(True); assert 'turbo_on' in str(C.parts.turboTex._tex)
+    C.setPort2('gun'); assert 'plug_gun' in str(C.parts.plug2._tex) and C.parts.plug2.IsVisible(C.parts.plug2)
+    C.setPort2('empty'); assert not C.parts.plug2.IsVisible(C.parts.plug2)
+    C.setPaused(True); assert 'button_down' in str(C.parts.pauseTex._tex)
+    db.casing = 'black'; M.apply()
+    assert 'black_deck' in str(C.parts.deckTex[1]._tex)
 
 
 if __name__ == '__main__':

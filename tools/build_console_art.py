@@ -20,7 +20,7 @@ COLOURS = {
 # layout numbers shared with UI/Console.lua (design units)
 LAYOUT = dict(deckH=92, shadow=8, band=16, groove=80, cap=40, mid=64, radius=10,
               partY=44, labelY=60, displayX=24, displayY=27, slotX=130, slotW=176, cartRest=62,
-              spacing=38, overhang=30, below=112, minWidth=600)
+              spacing=38, overhang=30, below=103, minWidth=600)
 
 PARTS = {}   # name -> (w, h, tw, th)
 FILES = []
