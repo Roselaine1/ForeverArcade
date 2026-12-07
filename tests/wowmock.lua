@@ -224,7 +224,13 @@ function Object:CreateFontString(name, layer, tmpl)
   local f = newObject("FontString", self); f._layer = layer or "ARTWORK"; f._sub = 0; f._tmpl = tmpl
   table.insert(MOCK.fonts, f); return f
 end
-function Object:SetText(s) self._text = s end
+function Object:SetText(s)
+  -- like the client: a font string made without a template needs SetFont before text
+  if self._kind == "FontString" and not self._font and not self._tmpl and s ~= nil and s ~= "" then
+    error("FontString:SetText(): Font not set", 2)
+  end
+  self._text = s
+end
 function Object:GetText() return self._text end
 function Object:SetFont(path, size, flags) self._font = { path, size, flags }; return true end
 function Object:GetFont() local f = self._font or {}; return f[1], f[2], f[3] end

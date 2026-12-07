@@ -343,6 +343,18 @@ def test_effects_toggle_mid_insert():
     assert not frame.console.animating() and made[-1]['frames'] > 0
 
 
+def test_full_screen_mid_insert():
+    L, G, FA, frame, lib, made = arcade()
+    pick(lib, 'spritecans')
+    fa_env.tick(G, 0.1, 0.02)
+    frame.monitor.setFullscreen(True)       # hides the console while the cartridge is moving
+    fa_env.tick(G, 1.0, 0.02)
+    assert made and made[-1]['frames'] > 0, 'the game must start even though the console is hidden'
+    frame.monitor.setFullscreen(False)
+    C = frame.console
+    assert not C.animating() and C.cartTitle() == 'spritecans'
+
+
 def start_instant(L, G, frame, lib, title):
     G.ForeverArcadeDB.effects = False
     pick(lib, title)

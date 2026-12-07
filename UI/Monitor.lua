@@ -332,6 +332,7 @@ function FA.NewMonitor(main, opts)
   M.setLED("play")
 
   local plateText = casingF:CreateFontString(nil, "OVERLAY")
+  plateText:SetFont("Fonts\\ARIALN.TTF", 9)
   plateText:SetText("FOREVER ARCADE")
   plateText:SetShadowColor(1, 1, 1, 0.35); plateText:SetShadowOffset(0.5, -0.5)
   M.parts.plateText = plateText

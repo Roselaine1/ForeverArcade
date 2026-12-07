@@ -65,11 +65,13 @@ function FA.NewConsole(main, M, db)
   parts.display = dispFrame
   display:SetAllPoints(dispFrame)
   local dispText = dispFrame:CreateFontString(nil, "OVERLAY")
+  dispText:SetFont(FONT_TEXT, 13)
   dispText:SetJustifyH("LEFT")
   dispText:SetTextColor(GREEN[1], GREEN[2], GREEN[3], 1)
   parts.displayText = dispText
 
   local badge = con:CreateFontString(nil, "OVERLAY")
+  badge:SetFont(FONT_BADGE, 16)
   badge:SetJustifyH("RIGHT")
   parts.badge = badge
 
@@ -80,6 +82,7 @@ function FA.NewConsole(main, M, db)
   local cart = cartF:CreateTexture(nil, "ARTWORK")
   parts.cart = cart
   local cartLabel = cartF:CreateFontString(nil, "OVERLAY")
+  cartLabel:SetFont(FONT_BADGE, 10)
   cartLabel:SetTextColor(0.98, 0.9, 0.47, 1)
   parts.cartLabel = cartLabel
   local cartTitle, cartY = nil, -A.cartRest   -- top of the cartridge, design units below the deck top
@@ -110,6 +113,7 @@ function FA.NewConsole(main, M, db)
   -- buttons, switch and ports
   local function label(parent, text)
     local f = con:CreateFontString(nil, "OVERLAY")
+    f:SetFont(FONT_TEXT, 7)
     f:SetText(text)
     f.part = parent
     return f
@@ -212,7 +216,11 @@ function FA.NewConsole(main, M, db)
     C.b = b
     hidden = not M.casingOn()
     con:SetShown(not hidden)
-    if hidden then return end
+    if hidden then
+      -- hidden frames get no updates: finish a moving cartridge now so its game still starts
+      if C.finish then C.finish() end
+      return
+    end
     DW = 256 + 2 * A.overhang * b
     anchorDeck()
     local c = colour()
@@ -313,7 +321,7 @@ function FA.NewConsole(main, M, db)
   function C.setPort2(state) port2 = state or "empty"; C.skin() end
 
   -- ------------------------------------------------------------ the cartridge
-  local anim = nil
+  local anim, pending = nil, nil   -- pending: the moving cartridge's callback
   local function setDip(v)
     if dip ~= v then dip = v; if not hidden then anchorDeck() end end
   end
@@ -328,9 +336,17 @@ function FA.NewConsole(main, M, db)
   end
   function C.cancel()
     cartF:SetScript("OnUpdate", nil)
-    anim = nil
+    anim, pending = nil, nil
     setDip(0)
     C.setCart(cartTitle)
+  end
+  -- jump a moving cartridge to its end and run its callback
+  function C.finish()
+    if not anim then return end
+    local was, cb = anim, pending
+    C.cancel()
+    if was == "eject" then C.setCart(nil) end
+    if cb then cb() end
   end
   local function instant() return db.effects == false or M.isFull() or hidden end
   local function clunkSound()
@@ -350,7 +366,7 @@ function FA.NewConsole(main, M, db)
     end
     local rest = -A.cartRest
     local t = 0
-    anim = "insert"
+    anim, pending = "insert", onLanded
     cartY = rest - LIFT; cartF:SetAlpha(0); placeCart()
     cartF:SetScript("OnUpdate", function(_, el)
       if db.effects == false or M.isFull() then   -- switched off mid-way: land now
@@ -368,7 +384,7 @@ function FA.NewConsole(main, M, db)
         setDip(1)
       else
         cartF:SetScript("OnUpdate", nil)
-        anim = nil
+        anim, pending = nil, nil
         cartY = rest
         setDip(0)
         placeCart()
@@ -388,7 +404,7 @@ function FA.NewConsole(main, M, db)
     end
     local rest = -A.cartRest
     local t = 0
-    anim = "eject"
+    anim, pending = "eject", onGone
     cartF:SetScript("OnUpdate", function(_, el)
       t = t + el
       local u = min(1, t / RISE)
@@ -397,7 +413,7 @@ function FA.NewConsole(main, M, db)
       placeCart()
       if u >= 1 then
         cartF:SetScript("OnUpdate", nil)
-        anim = nil
+        anim, pending = nil, nil
         C.setCart(nil)
         if onGone then onGone() end
       end
