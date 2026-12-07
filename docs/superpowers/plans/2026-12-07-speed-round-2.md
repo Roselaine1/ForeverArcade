@@ -70,10 +70,10 @@ She plays on breaks, on a 4K TV and on a work laptop.
   previous exit, and with no writes or volatile reads during the iteration.
 - It skips `k = floor((target - cyc) / iter)` iterations, `cyc += k * iter`.
 - It never skips while an NMI or IRQ is pending.
-- [ ] Test: run interpreter-only and jit+idle machines in lockstep on ~60 public ROMs for 600
+- [x] Test: run interpreter-only and jit+idle machines in lockstep on ~60 public ROMs for 600
   frames, with button presses. After every frame, compare registers, cycles, RAM, PRG-RAM and the
   frame buffer. Also nestest with jit on.
-- [ ] Implement, run, profile, commit.
+- [x] Implement, run, profile, commit.
 
 ### Task 2: SNES main CPU idle skip
 **Files:**
@@ -130,3 +130,10 @@ She plays on breaks, on a 4K TV and on a work laptop.
 - DEVNOTES "Speed checklist for a new system": which techniques there are, their off switches and
   the lockstep test pattern.
 - Version bumps, full suite, push.
+
+## Outcome (2026-12-07)
+- **Done:** Tasks 1-5, all lockstep tests green. The 43 SNES picture-match scores are identical to
+  1.8.0.
+- **Not done:** the SNES picture cost for full redraws (mode 7 rotation, HDMA-scrolled lines) is
+  per-pixel work that's left. A sprite layer separate from the background strips, or WoW-side
+  scrolling of strip containers, would be the next big step. Both are larger renderer redesigns.

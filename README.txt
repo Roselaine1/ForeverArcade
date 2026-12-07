@@ -1,4 +1,4 @@
-FOREVER ARCADE 1.8.0 - an NES and SNES emulator for WoW: Forever
+FOREVER ARCADE 1.9.0 - an NES and SNES emulator for WoW: Forever
 by Rose Laine
 
 INSTALL

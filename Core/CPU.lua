@@ -897,7 +897,7 @@ function FA.NewCPU(read, write, jb)
     if not chunk then error("6502 block " .. pc0 .. ": " .. tostring(err) .. "\n" .. src) end
     local f = chunk(ramT, read, write, syncCyc, AND, OR, XOR)
     nBlocks = nBlocks + 1
-    if nBlocks > 30000 then fnC, maxC, pureC, nBlocks = {}, {}, {}, 0 end -- keep memory bounded
+    if nBlocks > 8000 then fnC, maxC, pureC, nBlocks = {}, {}, {}, 0 end -- keep memory bounded (a few MB)
     jitStats.compiled = jitStats.compiled + 1
     fnC[key], maxC[key], pureC[key] = f, maxc, pure
     return f
