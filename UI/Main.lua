@@ -166,37 +166,29 @@ local function romBytes(game)
   return bytes, n
 end
 
--- ---------------------------------------------------------------- UI
-local frame = CreateFrame("Frame", "ForeverArcadeFrame", UIParent, "BasicFrameTemplateWithInset")
+-- ---------------------------------------------------------------- UI: the TV standing on its console
+-- The window is the picture (256x240 units); UI/Monitor.lua scales it to whole pixels and draws
+-- the TV casing around it, UI/Console.lua the console under it. Both are made on ADDON_LOADED.
+local frame = CreateFrame("Frame", "ForeverArcadeFrame", UIParent)
 frame:Hide()
-frame:SetFrameStrata("HIGH")
-frame:SetClampedToScreen(true)
-frame:SetMovable(true)
-frame:EnableMouse(true)
-frame:RegisterForDrag("LeftButton")
-frame:SetScript("OnDragStart", frame.StartMoving)
-frame:SetScript("OnDragStop", function(self)
-  self:StopMovingOrSizing()
-  local p, _, rp, x, y = self:GetPoint()
-  db.pos = { p, rp, x, y }
-end)
+frame:SetSize(256, 240)
+frame:SetPoint("CENTER")
 tinsert(UISpecialFrames, "ForeverArcadeFrame")
-local titleText = frame.TitleText or frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-if not frame.TitleText then titleText:SetPoint("TOP", 0, -5) end
-titleText:SetText("Forever Arcade")
+local monitor, console
+local A, BZ = FA.CONSOLE_ART, FA.BEZEL
 
 local screenHolder = CreateFrame("Button", nil, frame)
-screenHolder:SetPoint("TOPLEFT", 12, -30)
+screenHolder:SetAllPoints(frame)
+screenHolder:SetFrameLevel(frame:GetFrameLevel() + 2)
+screenHolder:RegisterForClicks("AnyUp")
+frame.screenHolder = screenHolder
 local screen = FA.NewScreen(screenHolder)
 screen:SetPoint("TOPLEFT")
-screenHolder:RegisterForClicks("AnyUp")
 
-local status = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-status:SetJustifyH("LEFT")
-
+-- "Your games": on the TV's screen, at normal WoW text size whatever the picture size
 local library = CreateFrame("Frame", nil, frame)
 library:SetAllPoints(screenHolder)
-library:SetFrameLevel(screenHolder:GetFrameLevel() + 20)
+library:SetFrameLevel(frame:GetFrameLevel() + 4)
 local libBg = library:CreateTexture(nil, "BACKGROUND")
 libBg:SetAllPoints(); libBg:SetColorTexture(0, 0, 0, 0.92)
 local libTitle = library:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
@@ -213,27 +205,30 @@ libEmpty:SetText("No games installed yet.\n\nOpen \"ForeverArcade ROM Converter.
   "pick your .nes, .sfc or .smc files, and unzip what it gives you into your Interface\\AddOns folder. " ..
   "Then restart WoW (a /reload isn't enough for new addons).")
 local libButtons = {}
+local function fitLibrary()
+  local k = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+  library:SetScale(k)
+end
 
-local speedText = ""
+-- what the console's display (or the TV's light) shows
+local speedPct, hintUntil
 local function setStatus()
+  if not console then return end
   local s
-  if not nes then s = "Pick a game."
-  elseif paused then s = "Paused."
-  elseif capture then s = "Playing. |cffffffffEsc|r releases the keyboard."
-  else s = "|cffffffffClick the screen|r to play." end
-  if nes and not paused and speedText ~= "" then s = s .. "  |cff999999" .. speedText .. "|r" end
-  status:SetText(s)
+  if not nes then s = "NO CARTRIDGE"
+  elseif paused then s = "PAUSED"
+  elseif capture then
+    if hintUntil and GetTime() < hintUntil then s = "ESC RELEASES KEYS"
+    else s = "PLAY" .. (speedPct and (" " .. speedPct .. "%") or "") end
+  else s = "CLICK SCREEN TO PLAY" end
+  console.setDisplay(s)
+  if not monitor.busy() then monitor.setLED(paused and nes and "pause" or "play") end
 end
-
-local function layout()
-  local sc = db.scale
-  screen:SetScale(sc)
-  screenHolder:SetSize(256 * sc, 240 * sc)
-  frame:SetSize(256 * sc + 24, 240 * sc + 30 + 62)
-end
+local function flash(msg, secs) if console then console.flash(msg, secs) end end
 
 local function releaseKeyboard()
   capture = false
+  hintUntil = nil
   buttons = 0; wipe(held)
   buttons2 = 0; wipe(held2)
   stickBits = 0
@@ -245,6 +240,7 @@ end
 local function grabKeyboard()
   if not nes or InCombatLockdown() then return end
   capture = true
+  hintUntil = GetTime() + 3
   frame:EnableKeyboard(true)
   if frame.EnableGamePadButton then frame:EnableGamePadButton(true) end
   setStatus()
@@ -277,6 +273,7 @@ local function stopGame()
   nes, current = nil, nil
   screen.clear()
   frame:SetScript("OnUpdate", nil)
+  if console then console.setBadge(nil) end
 end
 
 local onUpdate -- forward
@@ -296,10 +293,18 @@ local function newMachine(game)
   return FA.NewNES(bytes, n)
 end
 
-local function startGame(game)
-  stopGame()
-  local machine, err = newMachine(game)
-  if not machine then Print(game.title .. ": " .. tostring(err)); return end
+-- port 2 holds nothing, a second controller, or (NES) the light gun
+local function port2State()
+  if db.zapperOn then return "gun" elseif db.twoPlayer then return "pad" end
+  return "empty"
+end
+function FA.RefreshToggles()
+  if console then console.setPort2(port2State()); console.setTurbo(db.fast) end
+end
+
+-- set up a freshly made machine (it runs once the TV has switched on)
+local function bootGame(game, machine)
+  nes, current = machine, game
   sys = SYS[game.system] or SYS.NES
   nes, current = machine, game
   local ram, size = batteryRam()
@@ -335,11 +340,40 @@ local function startGame(game)
   speedText = ""
   rebuildKeys()
   if FA.RefreshToggles then FA.RefreshToggles() end
+  speedPct = nil
+  rebuildKeys()
+  FA.RefreshToggles()
   paused, acc = false, 0
+  console.setPaused(false)
+  console.setBadge(sys.name)
+end
+
+-- picking a game: the old cartridge comes out, the new one goes in, the TV switches on.
+-- Each pick bumps pickSeq, so callbacks of an earlier pick that is still animating do nothing.
+local pickSeq = 0
+local function startGame(game)
+  pickSeq = pickSeq + 1
+  local my = pickSeq
+  stopGame()
+  monitor.crtCancel()
   library:Hide()
-  titleText:SetText("Forever Arcade - " .. game.title)
-  frame:SetScript("OnUpdate", onUpdate)
-  setStatus()
+  console.setDisplay("LOADING")
+  console.eject(function()
+    if my ~= pickSeq then return end
+    local machine, err = newMachine(game)
+    console.insert(game.title, function()
+      if my ~= pickSeq then return end
+      if not machine then
+        Print(game.title .. ": " .. tostring(err))
+        console.eject(function() if my == pickSeq then setStatus(); flash("BAD CARTRIDGE", 3) end end)
+        return
+      end
+      bootGame(game, machine)
+      frame:SetScript("OnUpdate", onUpdate)   -- the picture opens up with the switch-on effect
+      setStatus()
+      monitor.crt(false, function() if my == pickSeq then setStatus() end end)
+    end)
+  end)
 end
 
 local function refreshLibrary()
@@ -368,91 +402,117 @@ local function refreshLibrary()
   return games
 end
 
--- toolbar
-local function makeButton(label, w, onClick, anchor, tip)
-  local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-  b:SetSize(w, 22)
-  b:SetText(label)
-  b:SetScript("OnClick", onClick)
-  if tip then
-    b:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:SetText(tip, nil, nil, nil, nil, true); GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", GameTooltip_Hide)
-  end
-  return b
-end
-
-local btnGames = makeButton("Games", 64, function()
-  if library:IsShown() and nes then library:Hide() else releaseKeyboard(); refreshLibrary(); library:Show() end
-end)
-btnGames:SetPoint("TOPLEFT", screenHolder, "BOTTOMLEFT", 0, -4)
-local btnPause = makeButton("Pause", 60, function(self)
+-- ---------------------------------------------------------------- the console's controls
+local function togglePause()
   if not nes then return end
   paused = not paused
-  self:SetText(paused and "Resume" or "Pause")
+  console.setPaused(paused)
   if paused then saveSram(); releaseKeyboard(); audio.stopAll(); snesAudio.stopAll() end
   setStatus()
-end)
-btnPause:SetPoint("LEFT", btnGames, "RIGHT", 4, 0)
-local btnReset = makeButton("Reset", 54, function() if nes then nes.reset() end end)
-btnReset:SetPoint("LEFT", btnPause, "RIGHT", 4, 0)
-local btnSave = makeButton("Save", 50, function()
+end
+local function saveState()
   if not nes then return end
   db.states[current.id] = pack(nes.getState())
   saveSram()
-  Print("saved state for " .. current.title .. ".")
-end, nil, "Save state: snapshot the game exactly as it is now. Kept across sessions.")
-btnSave:SetPoint("LEFT", btnReset, "RIGHT", 4, 0)
-local btnLoad = makeButton("Load", 50, function()
+  flash("SAVED")
+end
+local function loadState()
   if not nes then return end
   local st = db.states[current.id]
-  if not st then Print("no saved state for " .. current.title .. " yet."); return end
+  if not st then flash("NO SAVE YET"); return end
   nes.setState(unpack_(st))
-  Print("loaded state.")
-end, nil, "Load the last save state for this game.")
-btnLoad:SetPoint("LEFT", btnSave, "RIGHT", 4, 0)
-local btnFast = makeButton("Fast", 46, function(self)
+  flash("LOADED")
+end
+local function toggleTurbo()
   db.fast = not db.fast
-  self:SetText(db.fast and "Full" or "Fast")
   if nes then screen.setFast(db.fast, nes.ppu) end
-end, nil, "Fast mode draws every other scanline (doubled). Use it if a game runs slowly.")
-btnFast:SetPoint("LEFT", btnLoad, "RIGHT", 4, 0)
-local btnSmaller = makeButton("-", 24, function() db.scale = math.max(1, db.scale - 0.25); layout() end)
-btnSmaller:SetPoint("LEFT", btnFast, "RIGHT", 4, 0)
-local btnBigger = makeButton("+", 24, function() db.scale = math.min(4, db.scale + 0.25); layout() end)
-btnBigger:SetPoint("LEFT", btnSmaller, "RIGHT", 2, 0)
-local btnSound = makeButton("Mute", 58, function(self)
+  console.setTurbo(db.fast)
+  flash(db.fast and "TURBO ON" or "TURBO OFF")
+end
+local function setTwoPlayer(on)
+  db.twoPlayer = on and true or false
+  rebuildKeys(); FA.RefreshToggles()
+end
+local function setZapper(on)
+  if not (current and sys.zapper) then return false end
+  db.zapper[current.id] = on and true or nil
+  db.zapperOn = on and true or false
+  if nes.zapper then nes.zapper.on = db.zapperOn end
+  rebuildKeys(); FA.RefreshToggles()
+  return true
+end
+local function cyclePort2()
+  local st = port2State()
+  if st == "empty" then
+    setTwoPlayer(true); flash("2 PLAYERS")
+  elseif st == "pad" then
+    setTwoPlayer(false)
+    if setZapper(true) then flash("LIGHT GUN") else flash("1 PLAYER") end
+  else
+    setZapper(false); flash("1 PLAYER")
+  end
+end
+local function toggleSound()
   db.sound = not db.sound
   audio.enabled = db.sound; snesAudio.enabled = db.sound
   if not db.sound then audio.stopAll(); snesAudio.stopAll() end
-  self:SetText(db.sound and "Mute" or "Unmute")
-end, nil, "Sound on or off. Volume follows your WoW master volume.")
-btnSound:SetPoint("TOPRIGHT", btnBigger, "BOTTOMRIGHT", 0, -2)
-local btnZap = makeButton("Zapper", 58, function()
-  if not current then Print("start a game first."); return end
-  if not sys.zapper then Print("the Zapper is for NES games."); return end
-  db.zapper[current.id] = not db.zapper[current.id] or nil
-  db.zapperOn = db.zapper[current.id] and true or false
-  nes.zapper.on = db.zapperOn
-  rebuildKeys(); FA.RefreshToggles()
-  Print(db.zapperOn and "Zapper on: aim with the mouse over the screen and click to shoot." or "Zapper off.")
-end, nil, "Light gun for games like Duck Hunt. Aim with the mouse, click to shoot. Remembered per game.")
-btnZap:SetPoint("RIGHT", btnSound, "LEFT", -2, 0)
-local btn2P = makeButton("2P", 34, function()
-  db.twoPlayer = not db.twoPlayer
-  rebuildKeys(); FA.RefreshToggles()
-  Print(db.twoPlayer and "two players: player 2 uses the arrow keys and numpad 1/2 (B/A), 3 (Start), 0 (Select). Player 1 keeps WASD." or "one player.")
-end, nil, "Two players on one keyboard.")
-btn2P:SetPoint("RIGHT", btnZap, "LEFT", -2, 0)
-function FA.RefreshToggles()
-  btn2P:SetText(db.twoPlayer and "|cff66ff662P|r" or "2P")
-  btnZap:SetText(db.zapperOn and "|cff66ff66Zapper|r" or "Zapper")
+  monitor.setKnob(db.sound)
+  flash(db.sound and "SOUND ON" or "SOUND OFF")
 end
-status:SetPoint("TOPLEFT", btnGames, "BOTTOMLEFT", 2, -6)
-status:SetPoint("RIGHT", btn2P, "LEFT", -6, 0)
+local function toggleGames()
+  if library:IsShown() and nes then library:Hide() else releaseKeyboard(); refreshLibrary(); library:Show() end
+end
+local function showBinds()
+  Print(sys.name .. " controls (start a game of the other system to see its controls):")
+  local k1, k2 = db[sys.key], db[sys.key2]
+  for _, btn in ipairs(sys.ORDER) do Print(btn .. ": " .. table.concat(k1[btn], ", ") .. "   (P2: " .. table.concat(k2[btn], ", ") .. ")") end
+end
 
-screenHolder:SetScript("OnClick", function() if nes and not paused then grabKeyboard() end end)
+-- right-click menu (screen, TV or console)
+function FA.MenuEntries()
+  local e = {}
+  local function add(t) e[#e + 1] = t end
+  local function casing(name, label)
+    add({ check = true, text = label, get = function() return (db.casing or "beige") == name end,
+          fn = function() db.casing = name; monitor.apply() end })
+  end
+  add({ title = "Forever Arcade" })
+  add({ text = "Your Games", fn = toggleGames })
+  add({ divider = true })
+  add({ title = "Casing" })
+  casing("beige", "Beige"); casing("charcoal", "Charcoal"); casing("black", "Black"); casing("off", "Off")
+  add({ check = true, text = "Scanlines", get = function() return db.scanlines end,
+        fn = function() db.scanlines = not db.scanlines; monitor.setScanlines(db.scanlines) end })
+  add({ check = true, text = "Effects", get = function() return db.effects ~= false end,
+        fn = function() db.effects = db.effects == false end })
+  add({ check = true, text = "Full Screen", get = function() return db.fullscreen end,
+        fn = function() monitor.setFullscreen(not db.fullscreen) end })
+  add({ title = "Picture Size" })
+  add({ check = true, text = "Biggest That Fits", get = function() return (db.pixelScale or "auto") == "auto" end,
+        fn = function() db.pixelScale = "auto"; monitor.apply() end })
+  for n = 1, math.max(1, monitor.maxN or 1) do
+    add({ check = true, text = n .. "x", get = function() return db.pixelScale == n end,
+          fn = function() db.pixelScale = n; monitor.apply() end })
+  end
+  add({ divider = true })
+  add({ check = true, text = "Two Players", get = function() return db.twoPlayer end,
+        fn = function() setTwoPlayer(not db.twoPlayer) end })
+  add({ check = true, text = "Light Gun", get = function() return db.zapperOn end,
+        fn = function() if not setZapper(not db.zapperOn) then Print("the light gun is for NES games; start one first.") end end })
+  add({ check = true, text = "Drums", get = function() return db.drums end,
+        fn = function() db.drums = not db.drums; audio.drums = db.drums end })
+  add({ text = "Show Controls", fn = showBinds })
+  add({ text = "Hide Minimap Button", fn = function()
+    db.hideMinimap = true; if FA.UpdateMinimapButton then FA.UpdateMinimapButton() end
+    Print("minimap button hidden. Type /arcade minimap to bring it back.")
+  end })
+  return e
+end
+
+screenHolder:SetScript("OnClick", function(self, button)
+  if button == "RightButton" then FA.OpenMenu(self, FA.MenuEntries()); return end
+  if nes and not paused then grabKeyboard() end
+end)
 
 -- ---------------------------------------------------------------- input
 local OPP = { UP = "DOWN", DOWN = "UP", LEFT = "RIGHT", RIGHT = "LEFT" }
@@ -472,11 +532,21 @@ local function recompute()
 end
 local pressSeq = 0
 
+local HOTKEYS = {
+  F5 = function() saveState() end,
+  F9 = function() loadState() end,
+  F11 = function() monitor.setFullscreen(not db.fullscreen) end,
+}
 frame:SetScript("OnKeyDown", function(self, key)
   if not capture then return end
   if key == "ESCAPE" then
     if not InCombatLockdown() then self:SetPropagateKeyboardInput(false) end
     releaseKeyboard()
+    return
+  end
+  if HOTKEYS[key] and not keyToButton[key] then
+    if not InCombatLockdown() then self:SetPropagateKeyboardInput(false) end
+    HOTKEYS[key]()
     return
   end
   local m = keyToButton[key]
@@ -564,26 +634,28 @@ function onUpdate(self, elapsed)
   speedFrames = speedFrames + n
   speedTimer = speedTimer + elapsed
   if speedTimer >= 2 then
-    speedText = floor(speedFrames / speedTimer * 100 / (nes.fps or 60.0988) + 0.5) .. "% speed"
+    speedPct = floor(speedFrames / speedTimer * 100 / (nes.fps or 60.0988) + 0.5)
     speedTimer, speedFrames = 0, 0
     setStatus()
   end
+  if hintUntil and GetTime() >= hintUntil then hintUntil = nil; setStatus() end
   sramTimer = sramTimer + elapsed
   if sramTimer > 10 then sramTimer = 0; saveSram() end
 end
 
 frame:SetScript("OnHide", function()
   if nes and not paused then
-    paused = true; btnPause:SetText("Resume")
+    paused = true; console.setPaused(true)
   end
   audio.stopAll(); snesAudio.stopAll()
   saveSram()
   releaseKeyboard()
 end)
 frame:SetScript("OnShow", function()
-  layout()
+  monitor.apply()
   if not nes then refreshLibrary(); library:Show() end
   setStatus()
+  monitor.crt(false, setStatus)   -- the TV switches on
 end)
 
 -- ---------------------------------------------------------------- minimap button
@@ -617,11 +689,14 @@ mini:SetScript("OnDragStart", function(self)
   end)
 end)
 mini:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
-mini:SetScript("OnClick", function() FA.Toggle() end)
+mini:SetScript("OnClick", function(self, button)
+  if button == "RightButton" then FA.OpenMenu(self, FA.MenuEntries()) else FA.Toggle() end
+end)
+function FA.UpdateMinimapButton() mini:SetShown(not db.hideMinimap) end
 mini:SetScript("OnEnter", function(self)
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
   GameTooltip:SetText("Forever Arcade")
-  GameTooltip:AddLine("Click to open. Drag to move.", 1, 1, 1)
+  GameTooltip:AddLine("Click to open. Right-click for the menu. Drag to move.", 1, 1, 1)
   GameTooltip:Show()
 end)
 mini:SetScript("OnLeave", GameTooltip_Hide)
@@ -646,30 +721,41 @@ ev:SetScript("OnEvent", function(_, event, arg)
     db.zapper = db.zapper or {}
     if db.drums == nil then db.drums = true end
     audio.drums = db.drums
-    db.scale = db.scale or 1.5
+    db.casing = db.casing or "beige"
+    if db.effects == nil then db.effects = true end
+    db.pixelScale = db.pixelScale or "auto"
     db.sram = db.sram or {}
     db.states = db.states or {}
     if db.fast == nil then db.fast = false end
     if db.sound == nil then db.sound = true end
     audio.enabled = db.sound; snesAudio.enabled = db.sound
     db.snesNotes = db.snesNotes or {}
-    btnSound:SetText(db.sound and "Mute" or "Unmute")
+    monitor = FA.NewMonitor(frame, {
+      db = db,
+      extraBottom = A.below - BZ.chin + A.deckH + A.shadow,
+      minWidth = 660,
+      onKnob = toggleSound,
+      onMenu = function(owner) FA.OpenMenu(owner, FA.MenuEntries()) end,
+    })
+    console = FA.NewConsole(frame, monitor, db)
+    local consoleLayout = monitor.layoutHook
+    monitor.layoutHook = function(n, b) consoleLayout(n, b); fitLibrary() end
+    console.on.games, console.on.reset = toggleGames, function() if nes then nes.reset(); flash("RESET") end end
+    console.on.pause, console.on.save, console.on.load = togglePause, saveState, loadState
+    console.on.turbo, console.on.port2 = toggleTurbo, cyclePort2
+    frame.monitor, frame.console = monitor, console
+    monitor.setKnob(db.sound)
     FA.RefreshToggles()
-    btnFast:SetText(db.fast and "Full" or "Fast")
     rebuildKeys()
-    if db.pos then
-      frame:SetPoint(db.pos[1], UIParent, db.pos[2], db.pos[3], db.pos[4])
-    else
-      frame:SetPoint("CENTER")
-    end
-    layout()
+    monitor.apply()
+    setStatus()
     placeMini()
     mini:SetShown(not db.hideMinimap)
   elseif event == "PLAYER_LOGOUT" then
     saveSram()
   elseif event == "PLAYER_REGEN_DISABLED" then
     -- entering combat: stop eating keystrokes so your keybinds work
-    if capture then releaseKeyboard(); Print("combat started, keyboard released.") end
+    if capture then releaseKeyboard(); Print("combat started, keyboard released."); flash("COMBAT: KEYS RELEASED", 3) end
   end
 end)
 
@@ -680,9 +766,7 @@ SlashCmdList.FOREVERARCADE = function(msg)
   if cmd == "" or cmd == nil then
     FA.Toggle()
   elseif cmd == "BINDS" then
-    Print(sys.name .. " controls (start a game of the other system to see its controls):")
-    local k1, k2 = db[sys.key], db[sys.key2]
-    for _, btn in ipairs(sys.ORDER) do Print(btn .. ": " .. table.concat(k1[btn], ", ") .. "   (P2: " .. table.concat(k2[btn], ", ") .. ")") end
+    showBinds()
   elseif cmd == "BIND2" and a and b and db[sys.key2][a] then
     for btn, keys in pairs(db[sys.key2]) do
       for i = #keys, 1, -1 do if keys[i] == b then table.remove(keys, i) end end
@@ -691,9 +775,14 @@ SlashCmdList.FOREVERARCADE = function(msg)
     rebuildKeys()
     Print(sys.name .. " player 2 " .. a .. " is now " .. table.concat(db[sys.key2][a], ", "))
   elseif cmd == "2P" then
-    btn2P:Click()
+    setTwoPlayer(not db.twoPlayer)
+    Print(db.twoPlayer and "two players: player 2 uses the arrow keys and numpad 1/2 (B/A), 3 (Start), 0 (Select). Player 1 keeps WASD." or "one player.")
   elseif cmd == "ZAPPER" then
-    btnZap:Click()
+    if not current then Print("start a game first.")
+    elseif not setZapper(not db.zapperOn) then Print("the light gun is for NES games.")
+    else Print(db.zapperOn and "light gun on: aim with the mouse over the screen and click to shoot." or "light gun off.") end
+  elseif cmd == "FULL" or cmd == "FULLSCREEN" then
+    monitor.setFullscreen(not db.fullscreen)
   elseif cmd == "DRUMS" then
     db.drums = not db.drums; audio.drums = db.drums
     Print("drums " .. (db.drums and "on." or "off."))
@@ -716,7 +805,7 @@ SlashCmdList.FOREVERARCADE = function(msg)
     for _, sy in pairs(SYS) do db[sy.key] = CopyTable(sy.def); db[sy.key2] = CopyTable(sy.def2) end
     rebuildKeys(); Print("controls reset.")
   elseif cmd == "SOUND" then
-    btnSound:Click()
+    toggleSound()
     Print("sound " .. (db.sound and "on." or "off."))
   elseif cmd == "SOUNDPACK" then
     if not (current and sys == SYS.SNES) then
@@ -739,7 +828,7 @@ SlashCmdList.FOREVERARCADE = function(msg)
       Print("learned notes for " .. current.title .. " cleared.")
     end
   elseif cmd == "MINIMAP" then
-    db.hideMinimap = not db.hideMinimap; mini:SetShown(not db.hideMinimap)
+    db.hideMinimap = not db.hideMinimap; FA.UpdateMinimapButton()
   elseif cmd == "LIST" then
     local games = scanGames()
     if #games == 0 then Print("no games installed.") end
@@ -754,6 +843,7 @@ SlashCmdList.FOREVERARCADE = function(msg)
     Print("/arcade 2p - two players   /arcade bind2 <BUTTON> <KEY> - player 2 control")
     Print("/arcade zapper - light gun for this game (aim with mouse, click to shoot)")
     Print("/arcade gamepad - turn WoW's controller support on/off")
+    Print("/arcade full - full screen on/off (F11 while playing)")
     Print("/arcade minimap - show/hide the minimap button")
     Print("/arcade list - list installed games")
   end

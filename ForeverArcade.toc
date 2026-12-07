@@ -22,4 +22,5 @@ UI\SnesAudio.lua
 UI\ConsoleArt.lua
 UI\Monitor.lua
 UI\Console.lua
+UI\Menu.lua
 UI\Main.lua

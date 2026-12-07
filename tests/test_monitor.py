@@ -279,6 +279,141 @@ def test_badge_turbo_ports_pause():
     assert 'black_deck' in str(C.parts.deckTex[1]._tex)
 
 
+# ---------------------------------------------------------------- the whole addon (UI/Main.lua)
+DATA = '/tmp/fa_addons'
+
+
+def arcade(pw=1920, ph=1080, ui=1.0, db=None):
+    L, G, FA, titles = fa_env.load(pw, ph, ui, DATA, db=db)
+    made = []
+    orig = FA.NewNES
+
+    def spy_new(bytes_, n):
+        r = orig(bytes_, n)
+        m = r[0] if isinstance(r, tuple) else r
+        rec = {'m': m, 'frames': 0}
+        f0 = m.frame
+
+        def frame(render):
+            rec['frames'] += 1
+            return f0(render)
+        m.frame = frame
+        made.append(rec)
+        return r
+    FA.NewNES = spy_new
+    frame = G.ForeverArcadeFrame
+    frame.Show(frame)
+    lib = {b._text: b for b in G.MOCK.frames.values() if b._template == 'UIPanelButtonTemplate' and b._text}
+    return L, G, FA, frame, lib, made
+
+
+def pick(lib, title):
+    b = lib[title]; b.Click(b)
+
+
+def test_fast_repick():
+    L, G, FA, frame, lib, made = arcade()
+    pick(lib, 'high-hopes')
+    fa_env.tick(G, 0.2, 0.02)
+    pick(lib, 'spritecans')
+    fa_env.tick(G, 2.0, 0.02)
+    assert len(made) == 2, len(made)
+    assert made[0]['frames'] == 0, 'the first pick must never run'
+    assert made[1]['frames'] > 0, 'the last pick runs'
+    C = frame.console
+    assert C.cartTitle() == 'spritecans' and str(C.parts.badge._text) == 'NES'
+
+
+def test_combat_during_insert():
+    L, G, FA, frame, lib, made = arcade()
+    pick(lib, 'spritecans')
+    fa_env.tick(G, 0.2, 0.02)
+    G.MOCK.combat = True; G.MOCK.fire('PLAYER_REGEN_DISABLED')
+    fa_env.tick(G, 2.0, 0.02)
+    assert not frame._kb and made[-1]['frames'] > 0
+    G.MOCK.combat = False
+
+
+def test_effects_toggle_mid_insert():
+    L, G, FA, frame, lib, made = arcade()
+    pick(lib, 'spritecans')
+    fa_env.tick(G, 0.1, 0.02)
+    G.ForeverArcadeDB.effects = False
+    fa_env.tick(G, 0.1, 0.02)
+    assert not frame.console.animating() and made[-1]['frames'] > 0
+
+
+def start_instant(L, G, frame, lib, title):
+    G.ForeverArcadeDB.effects = False
+    pick(lib, title)
+    fa_env.tick(G, 0.1, 0.02)
+
+
+def test_zapper_aim():
+    for scale, full in [(2, False), (3, False), (4, False), ('auto', True)]:
+        L, G, FA, frame, lib, made = arcade(db={'pixelScale': scale, 'fullscreen': full or None, 'effects': False})
+        start_instant(L, G, frame, lib, 'spritecans')
+        p2 = frame.console.parts.port2
+        p2.Click(p2); p2.Click(p2)            # empty -> second controller -> light gun
+        nes = made[-1]['m']
+        assert nes.zapper.on, scale
+        holder = frame.screenHolder
+        sl, sb, sw, sh = G.MOCK.rect(holder)
+        n = sw / 256
+        assert abs(n - round(n)) < 1e-9, n
+        G.MOCK.setCursorPhysical(sl + 50.5 * n, sb + sh - 40.5 * n)
+        holder._scripts.OnMouseDown(holder, 'LeftButton')
+        G.MOCK.tick(0.02)
+        assert nes.zapper.trigger and (nes.zapper.x, nes.zapper.y) == (50, 40), (scale, full, nes.zapper.x, nes.zapper.y)
+        holder._scripts.OnMouseUp(holder, 'LeftButton')
+
+
+def test_hotkeys():
+    L, G, FA, frame, lib, made = arcade(db={'effects': False})
+    start_instant(L, G, frame, lib, 'spritecans')
+    C, M = frame.console, frame.monitor
+    frame.screenHolder.Click(frame.screenHolder)
+    assert frame._kb
+    frame._scripts.OnKeyDown(frame, 'F9')
+    assert str(C.parts.displayText._text) == 'NO SAVE YET' and frame._prop is False
+    frame._scripts.OnKeyDown(frame, 'F5')
+    assert str(C.parts.displayText._text) == 'SAVED' and frame._prop is False
+    frame._scripts.OnKeyDown(frame, 'F9')
+    assert str(C.parts.displayText._text) == 'LOADED'
+    frame._scripts.OnKeyDown(frame, 'F11')
+    assert M.isFull()
+    frame._scripts.OnKeyDown(frame, 'F11')
+    assert not M.isFull()
+
+
+def test_menu_entries():
+    L, G, FA, frame, lib, made = arcade(db={'effects': False})
+    start_instant(L, G, frame, lib, 'spritecans')
+    entries = FA.MenuEntries()
+    names = [str(e.text) for e in entries.values() if e.text]
+    for want in ('Beige', 'Charcoal', 'Black', 'Off', 'Scanlines', 'Effects', 'Full Screen', 'Two Players', 'Light Gun',
+                 'Drums', 'Show Controls', 'Hide Minimap Button'):
+        assert want in names, (want, names)
+    for e in entries.values():
+        if e.fn and str(e.text) not in ('Hide Minimap Button',):
+            e.fn()
+    by = {str(e.text): e for e in entries.values() if e.text}
+    if frame.monitor.isFull(): by['Full Screen'].fn()     # the loop above switched it on
+    by['Charcoal'].fn()
+    M, C = frame.monitor, frame.console
+    assert all('charcoal_' in str(t._tex) for t in M.parts.casing.values() if t.IsVisible(t))
+    assert 'charcoal_deck' in str(C.parts.deckTex[1]._tex)
+    # the plain fallback list opens and lists the entries
+    FA.OpenMenu(frame, entries)
+    assert G.ForeverArcadeMenu.IsShown(G.ForeverArcadeMenu)
+
+
+def test_library_text_normal_size():
+    L, G, FA, frame, lib, made = arcade()
+    b = lib['spritecans']
+    assert abs(float(b.GetEffectiveScale(b)) - 1.0) < 1e-9, b.GetEffectiveScale(b)
+
+
 if __name__ == '__main__':
     for name, fn in list(globals().items()):
         if name.startswith('test_'):

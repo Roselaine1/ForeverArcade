@@ -36,7 +36,9 @@ print('data addons:', games)
 G.MOCK.fire('ADDON_LOADED', 'ForeverArcade')
 frame = G.ForeverArcadeFrame
 frame._shown = False
+G.ForeverArcadeDB.effects = False   # cartridge and power effects are tested in test_monitor.py
 frame.Show(frame)  # OnShow -> library
+C = frame.console
 chat = lambda: [m for m in G.MOCK.chat.values()]
 # find library buttons (UIPanelButtonTemplate children of the scroll list, text = game titles)
 btns = {f._text: f for f in G.MOCK.frames.values() if f._template == 'UIPanelButtonTemplate' and f._text}
@@ -60,8 +62,9 @@ def rebuild():
 
 def run(title, frames, fast=False, press=None):
     if fast != bool(G.ForeverArcadeDB.fast):
-        fb_ = [f for f in G.MOCK.frames.values() if f._text in ('Fast', 'Full')][0]; fb_.Click(fb_)
+        C.parts.turbo.Click(C.parts.turbo)
     btns[title].Click(btns[title])
+    assert str(C.cartTitle()) == title, (C.cartTitle(), title)
     onupdate = frame._scripts.OnUpdate
     t0 = time.time(); calls0 = G.MOCK.calls
     for i in range(frames):
@@ -126,10 +129,10 @@ for title, frames, fast in snes_titles:
     print('SNES %-29s fast=%-5s textures=%5d  ui calls/frame=%6.0f  wall %.1f fps  mismatched px=%d'
           % (title, fast, ntex, calls / frames, frames / dt, diff.sum()))
     assert diff.sum() == 0, 'SNES screen does not match framebuffer'
-    assert 'SNES' in str(G.ForeverArcadeFrame.TitleText._text) or title in str(G.ForeverArcadeFrame.TitleText._text)
+    assert str(C.parts.badge._text) == 'SNES', C.parts.badge._text
 assert any('no sound pack yet' in str(m) for m in chat()), 'SNES start should mention the sound pack'
 # SNES controls: keyboard X -> A, J -> B, Q/E -> L/R; gamepad PAD3 -> Y, PADLSHOULDER -> L; stick -> d-pad
-holder0 = [f for f in G.MOCK.frames.values() if f._kind == 'Button' and f._scripts.OnClick and not f._text and not f._name and not f._template][0]
+holder0 = frame.screenHolder
 holder0.Click(holder0)
 sn = captured['snes']
 sseen = {}
@@ -149,9 +152,11 @@ assert sseen['b'][0] == SB.Y + SB.L + SB.UP, 'SNES pad: got %s' % (sseen['b'],)
 frame._scripts.OnGamePadButtonUp(frame, 'PAD3'); frame._scripts.OnGamePadButtonUp(frame, 'PADLSHOULDER'); G.MOCK.stick = None
 frame._scripts.OnKeyDown(frame, 'ESCAPE')
 # SNES save state round trip through SavedVariables-style packing
-sb = [f for f in G.MOCK.frames.values() if f._text == 'Save'][0]
-lb = [f for f in G.MOCK.frames.values() if f._text == 'Load'][0]
+sb, lb = C.parts.save, C.parts.load
+lb.Click(lb)
+assert str(C.parts.displayText._text) == 'NO SAVE YET', C.parts.displayText._text
 sb.Click(sb)
+assert str(C.parts.displayText._text) == 'SAVED', C.parts.displayText._text
 w_before = [sn.wram[i] for i in range(0, 131072, 97)]
 v_before = [sn.ppu.vram[i] for i in range(0, 65536, 61)]
 for i in range(40): G.MOCK.now = G.MOCK.now + 1 / 60; frame._scripts.OnUpdate(frame, 1 / 60)
@@ -164,7 +169,7 @@ print('SNES controls and save state ok')
 sn.battery = True; sn.sramSize = 8
 for i in range(8): sn.sram[i] = i * 17
 sn.sramDirty = True
-pb = [f for f in G.MOCK.frames.values() if f._text in ('Pause', 'Resume')][0]
+pb = C.parts.pause
 pb.Click(pb)
 cur_id = [k for k in G.ForeverArcadeDB.states.keys()][-1]
 stored = [v for v in G.ForeverArcadeDB.sram.values()]
@@ -180,7 +185,7 @@ assert not missing, 'missing tone files: %s' % missing[:5]
 print('sound: %d tone starts, %d distinct tones, %d stops, all files present' % (len(paths), len(set(paths)), G.MOCK.stops))
 run('spritecans', 30, False)  # back to an NES game for the NES control tests
 # controls: grab keyboard, press START via mapped key, ensure buttons reach the machine
-holder = [f for f in G.MOCK.frames.values() if f._kind == 'Button' and f._scripts.OnClick and not f._text and not f._name and not f._template][0]
+holder = frame.screenHolder
 holder.Click(holder)
 assert frame._kb, 'keyboard not captured after clicking the screen'
 frame._scripts.OnKeyDown(frame, 'ENTER'); 
@@ -190,8 +195,7 @@ assert frame._prop is True, 'unmapped key should propagate to WoW'
 frame._scripts.OnKeyDown(frame, 'ESCAPE')
 assert not frame._kb, 'Esc should release keyboard'
 # save state round trip
-savebtn = [f for f in G.MOCK.frames.values() if f._text == 'Save'][0]
-loadbtn = [f for f in G.MOCK.frames.values() if f._text == 'Load'][0]
+savebtn, loadbtn = C.parts.save, C.parts.load
 nes = captured['nes']
 savebtn.Click(savebtn)
 ram_before = [nes.ram[i] for i in range(2048)]
@@ -217,13 +221,13 @@ frame._scripts.OnUpdate(frame, 0.02)
 assert seen['b'][0] == 1 + 128, 'pad A + stick right expected, got %s' % (seen['b'],)
 frame._scripts.OnGamePadButtonUp(frame, 'PAD2'); G.MOCK.stick = None
 # two players: arrows go to player 2, WASD stays player 1
-btn2p = [f for f in G.MOCK.frames.values() if f._text == '2P'][0]; btn2p.Click(btn2p)
+p2 = C.parts.port2; p2.Click(p2)   # second controller
 frame._scripts.OnKeyDown(frame, 'UP'); frame._scripts.OnKeyDown(frame, 'W')
 G.MOCK.now = G.MOCK.now + 0.02; frame._scripts.OnUpdate(frame, 0.02)
 assert seen['b'] == (16, 16), 'P1 W -> UP, P2 arrow -> UP expected, got %s' % (seen['b'],)
 frame._scripts.OnKeyUp(frame, 'UP'); frame._scripts.OnKeyUp(frame, 'W')
 # zapper: aim inside the screen and click
-zap = [f for f in G.MOCK.frames.values() if f._text in ('Zapper',)][0]; zap.Click(zap)
+p2.Click(p2)                        # light gun
 assert nes.zapper.on
 # aim at the middle of game pixel (50, 40), in physical pixels from the screen's real position
 scr_tex = [t for t in G.MOCK.textures.values() if t._tex and 'masks' in str(t._tex)][0]._parent
