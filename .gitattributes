@@ -12,4 +12,5 @@
 /tools export-ignore
 /snestools export-ignore
 /spike export-ignore
+/docs export-ignore
 /converter export-ignore
