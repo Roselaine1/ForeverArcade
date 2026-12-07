@@ -86,6 +86,20 @@ function FA.NewNES(bytes, n)
   nes.sramDirty = false
   local cpu
   local dmaBuf = {}
+  -- for the CPU's block recompiler: ROM bytes without side effects, a cache key that names the
+  -- physical ROM bytes (bank switching changes it), and a count of reads that change state
+  -- each time ($2007, controllers, mapper read hooks), which stops idle-loop skipping
+  local jb = { ram = ram, volatile = 0 }
+  function jb.codeByte(pc)
+    local q = pc - 0x8000
+    local r = q % 8192
+    return prg[prgOff[(q - r) / 8192] + r]
+  end
+  function jb.codeKey(pc)
+    local q = pc - 0x8000
+    local r = q % 8192
+    return pc * 4194304 + prgOff[(q - r) / 8192] + r
+  end
 
   local function read(a)
     if a < 0x2000 then
@@ -95,16 +109,20 @@ function FA.NewNES(bytes, n)
       local r = q % 8192
       return prg[prgOff[(q - r) / 8192] + r]
     elseif a < 0x4000 then
-      return readReg(a % 8)
+      local r = a % 8
+      if r == 7 then jb.volatile = jb.volatile + 1 end
+      return readReg(r)
     elseif a >= 0x6000 then
-      if read6 then return read6(a) end
+      if read6 then jb.volatile = jb.volatile + 1; return read6(a) end
       return prgRam[a - 0x6000]
     elseif a == 0x4016 then
+      jb.volatile = jb.volatile + 1
       local b
       if strobe == 1 then b = buttons % 2
       else b = shift % 2; shift = (shift - b) / 2 + 128 end
       return 64 + b
     elseif a == 0x4017 then
+      jb.volatile = jb.volatile + 1
       if zapper.on then
         local light = false
         local zx, zy = zapper.x, zapper.y
@@ -129,6 +147,7 @@ function FA.NewNES(bytes, n)
     elseif a == 0x4015 then
       return apuStatus()
     elseif a >= 0x4020 and readLow then
+      jb.volatile = jb.volatile + 1
       return readLow(a)
     end
     return (a - a % 256) / 256
@@ -164,7 +183,7 @@ function FA.NewNES(bytes, n)
     end
   end
 
-  cpu = FA.NewCPU(read, write)
+  cpu = FA.NewCPU(read, write, jb)
   nes.cpu = cpu
   ppu.nmiOut = function() cpu.nmiPending = true end
   fbRef = ppu.fb
