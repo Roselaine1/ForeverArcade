@@ -28,8 +28,17 @@ frame rate as 1.6.0 (95 fps flying into Wetlands in the rain, 90 before 1.6.0 dr
 - **The console** stands under the monitor, in the same colour as the casing. Its front has:
   - **System badge:** "NES" or "SNES" in plain raised capitals, matching the game that is in.
     It is empty until a game is loaded.
-  - **Cartridge door:** click it to open "Your games" on the screen. While a game is in, a
-    cartridge shows in the door with the game's title on its label.
+  - **Cartridge slot** in the console's top edge, in front of the TV (Rose asked for the cartridge
+    to animate going in). Click the slot or the cartridge to open "Your games" on the screen.
+    - **Going in:** when a game is picked, its cartridge, with the game's title on the label,
+      appears above the slot and slides down into it, speeding up. It lands with a small clunk:
+      the console dips a pixel and a WoW click sound plays. Then the badge changes to NES or SNES
+      and the TV switches on with the reverse screen-collapse effect, and the game starts.
+      About a second in all.
+    - **Coming out:** picking another game first lifts the old cartridge out of the slot and away,
+      then the new one goes in.
+    - **While a game is in,** the top of the cartridge, with its label, stays sticking out of the
+      slot. With no game in, the slot is empty.
   - **Status display:** a small green display showing the state ("PLAY 98%", "PAUSED",
     "CLICK SCREEN TO PLAY", "ESC RELEASES KEYS") and short messages for a few seconds ("SAVED",
     "LOADED", "NO SAVE YET", "COMBAT: KEYS RELEASED").
@@ -38,7 +47,8 @@ frame rate as 1.6.0 (95 fps flying into Wetlands in the rain, 90 before 1.6.0 dr
   - **Controller ports 1 and 2:** port 1 always has a controller plugged in. Clicking port 2
     cycles through empty, a second controller (two players) and, for NES games only, the light gun.
 - **Right-click menu** (on the screen, the casing or the console) with everything, including the
-  things that have no part on the hardware: casing colour, scanlines, full screen, picture size
+  things that have no part on the hardware: casing colour, scanlines, effects (the power and
+  cartridge animations; on by default), full screen, picture size
   (auto or a fixed size), drums, two players, light gun, show the key bindings, hide the minimap
   button.
 - **Keys while the game has the keyboard:** F5 save, F9 load, F11 full screen. Everything else is
@@ -57,7 +67,7 @@ frame rate as 1.6.0 (95 fps flying into Wetlands in the rain, 90 before 1.6.0 dr
 ## Anti-goals (a failure even if it works)
 
 - Any frame-rate cost. The casing and console are still pictures: nothing in them runs every
-  frame, except the power effect while it plays. The status display only changes text when the
+  frame, except the power and cartridge effects while they play. The status display only changes text when the
   state changes or every 2 seconds for the speed.
 - A blurry or shimmering picture: no in-between scales in the window, and every edge sits on a
   whole screen pixel.
@@ -109,6 +119,9 @@ How the console art is made (my call):
 - **Saved settings** in `ForeverArcadeDB`: `casing` (beige, charcoal, black, off; default beige),
   `scanlines`, `fullscreen`, `pixelScale` ("auto" or a number), `winPos`. The old `scale` and
   `pos` are dropped; the window starts centred once.
+- **Cartridge timing:** the game is created while the cartridge goes in (any load error shows on
+  the display as "BAD CARTRIDGE" and the cartridge comes back out); it starts running when the
+  TV has switched on. In full screen, or with effects off, the game starts straight away.
 - **Power button:** like closing the window today (it pauses and saves the battery save), with
   the screen-collapse effect. Reopening plays the switch-on effect.
 
