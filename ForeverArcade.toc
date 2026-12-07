@@ -19,4 +19,6 @@ Snes\SNES.lua
 UI\Screen.lua
 UI\Audio.lua
 UI\SnesAudio.lua
+UI\ConsoleArt.lua
+UI\Monitor.lua
 UI\Main.lua
