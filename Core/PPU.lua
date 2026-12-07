@@ -72,6 +72,54 @@ function FA.NewPPU(mapper)
     end
     return r
   end
+  -- decoded nametable rows, for scrolling: RB[table][cy * 8 + fy] = a whole 256-pixel line of one
+  -- nametable's tile row (palette indices, like bgLine). A scrolled line is copied from one or
+  -- two of them instead of decoding 33 tiles. Valid while the row's tiles, the attributes, CHR
+  -- data, the pattern table half and its CHR banks are unchanged.
+  local RB = {}
+  local function rowBuf(t, rv, cy, fy, bgBase, bgOff)
+    local c = RB[t]
+    if not c then c = {}; RB[t] = c end
+    local key = cy * 8 + fy
+    local e = c[key]
+    local b0 = bgBase / 1024
+    local k0, k1, k2, k3 = bgOff[b0], bgOff[b0 + 1], bgOff[b0 + 2], bgOff[b0 + 3]
+    local rt, ra = rv[cy], rv[30]
+    if e and e.rt == rt and e.ra == ra and e.cv == chrVer and e.bb == bgBase
+       and e.k0 == k0 and e.k1 == k1 and e.k2 == k2 and e.k3 == k3 then
+      return e
+    end
+    if not e then e = {}; c[key] = e end
+    e.rt, e.ra, e.cv, e.bb, e.k0, e.k1, e.k2, e.k3 = rt, ra, chrVer, bgBase, k0, k1, k2, k3
+    e.gen = (e.gen or 0) + 1   -- any rebuild makes its colour copy stale
+    local attrRow = 960 + (cy - cy % 4) / 4 * 8
+    local vShift = (floor(cy / 2) % 2) * 4
+    local rowOff = cy * 32
+    for cx = 0, 31 do
+      local tile = t[rowOff + cx] or 0
+      local attr = t[attrRow + (cx - cx % 4) / 4] or 0
+      local shift = vShift + (floor(cx / 2) % 2) * 2
+      local palSel = floor(attr / 2 ^ shift) % 4
+      local a = bgBase + tile * 16 + fy
+      local ci = bgOff[(a - a % 1024) / 1024] + a % 1024
+      local rkey = ci * 8 + palSel
+      local row = ROWS[rkey]
+      if not row then row = makeRow(ci, palSel * 4); ROWS[rkey] = row end
+      local x = cx * 8
+      e[x], e[x + 1], e[x + 2], e[x + 3] = row[0], row[1], row[2], row[3]
+      e[x + 4], e[x + 5], e[x + 6], e[x + 7] = row[4], row[5], row[6], row[7]
+    end
+    return e
+  end
+  -- the same row in final colours (for lines with no sprites: committed straight from here)
+  local function rowColours(e, pm, grey)
+    local cc = e.cc
+    if cc and e.cpv == palVer and e.cg == grey and e.cgen == e.gen then return cc end
+    if not cc then cc = {}; e.cc = cc end
+    for i = 0, 255 do cc[i] = pm[e[i]] end
+    e.cpv, e.cg, e.cgen = palVer, grey, e.gen
+    return cc
+  end
   local sprVer, oamVer = {}, 0
   for i = 0, 63 do sprVer[i] = 0 end
   local lineA, lineB, lineC, lineD = {}, {}, {}, {}   -- signatures of the last full render per line
@@ -79,7 +127,7 @@ function FA.NewPPU(mapper)
   local lineSp = {}                                     -- [y] = { n, i1, ver1, i2, ver2, ... }
   for y = 0, 239 do lineSp[y] = { n = 0 } end
   local function forgetLines() for y = 0, 239 do lineA[y] = nil end end
-  ppu.stats = { drawn = 0, cached = 0 }
+  ppu.stats = { drawn = 0, cached = 0, rowbuf = 0 }
   ppu.nmiOut = nil -- set by NES: function called when an NMI should fire
 
   function ppu.setMirroring(m)
@@ -270,6 +318,42 @@ function FA.NewPPU(mapper)
     if any then dirtyRow[y] = true end
   end
 
+  -- commit a scrolled line straight from two rows of colours (no sprites on the line)
+  -- line/pm/lo/hi: strips touching lo..hi (where sprites were drawn) come from the composed line
+  local function commitRows(y, cA, cB, start, clip, backdrop, line, pm, lo, hi)
+    local base = y * 256
+    local any = false
+    local d = y * 32
+    for s = 0, 31 do
+      local x0 = s * 8
+      local p = start + x0
+      local src, q = cA, p
+      if p >= 256 then src, q = cB, p - 256 end
+      local c0, c1, c2, c3, c4, c5, c6, c7
+      if line and x0 <= hi and x0 + 7 >= lo then
+        c0, c1, c2, c3 = pm[line[x0]], pm[line[x0 + 1]], pm[line[x0 + 2]], pm[line[x0 + 3]]
+        c4, c5, c6, c7 = pm[line[x0 + 4]], pm[line[x0 + 5]], pm[line[x0 + 6]], pm[line[x0 + 7]]
+      elseif q + 7 < 256 then
+        c0, c1, c2, c3 = src[q], src[q + 1], src[q + 2], src[q + 3]
+        c4, c5, c6, c7 = src[q + 4], src[q + 5], src[q + 6], src[q + 7]
+      else
+        local cc = {}
+        for k = 0, 7 do local r = p + k; cc[k] = (r < 256) and cA[r] or cB[r - 256] end
+        c0, c1, c2, c3, c4, c5, c6, c7 = cc[0], cc[1], cc[2], cc[3], cc[4], cc[5], cc[6], cc[7]
+      end
+      if s == 0 and clip and not (line and x0 <= hi and x0 + 7 >= lo) then c0, c1, c2, c3, c4, c5, c6, c7 = backdrop, backdrop, backdrop, backdrop, backdrop, backdrop, backdrop, backdrop end
+      local i = base + x0
+      if fb[i] ~= c0 or fb[i + 1] ~= c1 or fb[i + 2] ~= c2 or fb[i + 3] ~= c3 or
+         fb[i + 4] ~= c4 or fb[i + 5] ~= c5 or fb[i + 6] ~= c6 or fb[i + 7] ~= c7 then
+        fb[i], fb[i + 1], fb[i + 2], fb[i + 3] = c0, c1, c2, c3
+        fb[i + 4], fb[i + 5], fb[i + 6], fb[i + 7] = c4, c5, c6, c7
+        dirty[d + s] = true
+        any = true
+      end
+    end
+    if any then dirtyRow[y] = true end
+  end
+
   -- sprites by line, rebuilt when OAM or the sprite height changes
   local bucket = {}
   for y = 0, 239 do bucket[y] = { n = 0 } end
@@ -372,6 +456,8 @@ function FA.NewPPU(mapper)
     end
     ppu.stats.drawn = ppu.stats.drawn + 1
     local hit0 = false
+    local rowsDone = false
+    local rowCA, rowCB, rowStart, rowPm
 
     -- Background
     if showBg then
@@ -386,7 +472,32 @@ function FA.NewPPU(mapper)
       local bgOff = mapper.bgOff or chrOff
       local exAttr = mapper.exAttr
       local latch = mapper.latch
-      if not exAttr and not latch then
+      local nt2 = (nt % 2 == 0) and nt + 1 or nt - 1
+      local tA, tB = ntT[nt], ntT[nt2]
+      local rvA, rvB = rowVer[tA], rowVer[tB]
+      if not exAttr and not latch and not ppu.noRowBuf and rvA and rvB and ntO[nt] == 0 and ntO[nt2] == 0 and cy < 30 then
+        -- scrolling: copy this line from the decoded rows of the two nametables it spans
+        local bA = rowBuf(tA, rvA, cy, fy, bgBase, bgOff)
+        local bB = rowBuf(tB, rvB, cy, fy, bgBase, bgOff)
+        local start = cx * 8 + fx
+        ppu.stats.rowbuf = ppu.stats.rowbuf + 1
+        local grey = mask % 2 == 1
+        rowPm = pal
+        if grey then
+          for i = 0, 31 do local c = pal[i]; grayPal[i] = c - c % 16 end
+          rowPm = grayPal
+        end
+        rowCA, rowCB, rowStart = rowColours(bA, rowPm, grey), rowColours(bB, rowPm, grey), start
+        if not (showSp and bk.n > 0) then
+          -- no sprites here: the line's final colours come straight from the rows
+          commitRows(y, rowCA, rowCB, start, clipBg, rowPm[0])
+          rowsDone = true
+        else
+          local n1 = 256 - start
+          for i = 0, n1 - 1 do bgLine[i] = bA[start + i] end
+          for i = n1, 255 do bgLine[i] = bB[i - n1] end
+        end
+      elseif not exAttr and not latch then
         -- common case: whole decoded rows from the cache, fully visible tiles copied unchecked
         local rowOff = cy * 32
         for _ = 0, 32 do
@@ -447,7 +558,7 @@ function FA.NewPPU(mapper)
         if cx == 32 then cx = 0; nt = nt + ((nt % 2 == 0) and 1 or -1) end
       end
       end
-      if clipBg then for i = 0, 7 do bgLine[i] = 0 end end
+      if clipBg and not rowsDone then for i = 0, 7 do bgLine[i] = 0 end end
     else
       for i = 0, 255 do bgLine[i] = 0 end
     end
@@ -510,7 +621,14 @@ function FA.NewPPU(mapper)
         if sp ~= 0 and (spPri[i] == 0 or bgLine[i] == 0) then bgLine[i] = sp end
       end
     end
-    commit(y, bgLine)
+    if rowsDone then
+    elseif rowCA then
+      -- scrolled line with sprites: rows for the strips the sprites didn't touch
+      if not anySprite then sMin, sMax = 256, -1 end
+      commitRows(y, rowCA, rowCB, rowStart, clipBg, rowPm[0], bgLine, rowPm, sMin, sMax)
+    else
+      commit(y, bgLine)
+    end
 
     -- remember what this line was drawn from (only when every input could be tracked)
     if sA then
@@ -543,18 +661,18 @@ function FA.NewPPU(mapper)
     for i = 0, 61439 do fb[i] = -1 end
     for i = 0, 63 do sprVer[i] = sprVer[i] + 1 end
     oamVer = oamVer + 1; palVer = palVer + 1; chrVer = chrVer + 1; mapVer = mapVer + 1
-    ROWS = {}
+    ROWS = {}; RB = {}
     forgetLines()
   end
   function ppu.invalidate()
     for i = 0, 7679 do dirty[i] = true end
     for i = 0, 239 do dirtyRow[i] = true end
     for i = 0, 61439 do fb[i] = -1 end
-    ROWS = {}
+    ROWS = {}; RB = {}
     forgetLines()
   end
   -- something outside the PPU changed CHR memory (a save state, a mapper) : drop decoded rows
-  function ppu.chrChanged() ROWS = {}; chrVer = chrVer + 1; forgetLines() end
+  function ppu.chrChanged() ROWS = {}; RB = {}; chrVer = chrVer + 1; forgetLines() end
 
   return ppu
 end
