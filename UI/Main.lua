@@ -549,8 +549,10 @@ frame:SetScript("OnKeyDown", function(self, key)
     HOTKEYS[key]()
     return
   end
+  -- while the game has the keyboard every key stays with it (no accidental mounts or spells);
+  -- only screenshots go through. Esc (above) gives the keyboard back.
   local m = keyToButton[key]
-  if not InCombatLockdown() then self:SetPropagateKeyboardInput(m == nil) end
+  if not InCombatLockdown() then self:SetPropagateKeyboardInput(key == "PRINTSCREEN") end
   if m then pressSeq = pressSeq + 1; (m[1] == 2 and held2 or held)[m[2]] = pressSeq; recompute() end
 end)
 frame:SetScript("OnKeyUp", function(self, key)

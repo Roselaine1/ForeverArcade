@@ -14,8 +14,9 @@ INSTALL
    cartridge slot on top of the console.
 
 PLAYING
-Click the game screen to give it the keyboard. Esc gives the keyboard back to WoW.
-Entering combat also gives it back automatically.
+Click the game screen to give it the keyboard. While it has the keyboard, no key reaches
+WoW (no accidental mounts or spells). Esc gives the keyboard back to WoW. Entering combat
+also gives it back automatically.
   D-pad    Arrow keys or W A S D
   A        X, K or Space
   B        Z or J

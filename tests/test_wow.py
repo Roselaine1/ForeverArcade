@@ -190,8 +190,11 @@ holder.Click(holder)
 assert frame._kb, 'keyboard not captured after clicking the screen'
 frame._scripts.OnKeyDown(frame, 'ENTER'); 
 assert frame._prop is False, 'mapped key should not propagate'
-frame._scripts.OnKeyDown(frame, 'M')
-assert frame._prop is True, 'unmapped key should propagate to WoW'
+for k in ('M', 'F', 'NUMPAD0', '1'):
+    frame._scripts.OnKeyDown(frame, k)
+    assert frame._prop is False, 'while the game has the keyboard, %s must not reach WoW (mounts, spells...)' % k
+frame._scripts.OnKeyDown(frame, 'PRINTSCREEN')
+assert frame._prop is True, 'screenshots still work'
 frame._scripts.OnKeyDown(frame, 'ESCAPE')
 assert not frame._kb, 'Esc should release keyboard'
 # save state round trip
