@@ -645,9 +645,19 @@ function FA.New65816(rd, wr, peek, opts)
   local T = { now = 0, extra = 0 }
   cpu.T = T -- T.now: cycle count at the start of the running block; T.extra: stall cycles to add (DMA)
 
+  -- idle loops: a block that comes back to its own start with every register unchanged, after
+  -- an iteration with no writes and no time-dependent reads (opts.idleBus counts both), would
+  -- repeat identically until the next event; nothing changes inside one run() call, so whole
+  -- iterations up to the budget are skipped by adding their cycles (cpu.idle = false: off)
+  local ib = opts and opts.idleBus
+  cpu.idle = ib ~= nil
+  local idleStats = { cycles = 0 }
+  cpu.idleStats = idleStats
   function cpu.run(budget)
     local s = st
     local target = s.cyc + budget
+    local idle = cpu.idle and ib
+    local lastKey, lA, lX, lY, lSP, lD, lDB, lC, lZ, lI, lV, lN, lCyc, lW, lVol
     while s.cyc < target do
       -- WAI resumes on any interrupt request, even with interrupts masked (then it just continues)
       if halted == 1 and (cpu.nmiPending or cpu.irqLine()) then halted = 0 end
@@ -662,9 +672,26 @@ function FA.New65816(rd, wr, peek, opts)
         local key = (PB * 65536 + pc) * 16 + E * 8 + MF * 4 + XF * 2 + DF
         local f = cache[key] or compile(key, PB, pc, E, MF, XF, DF)
         T.now = cyc
+        local pc0, pb0 = pc, PB
         A, X, Y, SP, D, DB, PB, C, Z, I, DF, XF, MF, V, N, E, cyc, pc = f(A, X, Y, SP, D, DB, PB, C, Z, I, DF, XF, MF, V, N, E, cyc)
         if T.extra ~= 0 then cyc = cyc + T.extra; T.extra = 0 end
         if halted ~= 0 or cpu.nmiPending or (I == 0 and cpu.irqLine()) then break end
+        if idle then
+          if pc == pc0 and PB == pb0 then
+            local w, vol = ib.writes, ib.volatile
+            if lastKey == key and A == lA and X == lX and Y == lY and SP == lSP and D == lD and DB == lDB and C == lC
+               and Z == lZ and I == lI and V == lV and N == lN and w == lW and vol == lVol then
+              local it = cyc - lCyc
+              if it > 0 then
+                local k = floor((target - cyc) / it)
+                if k > 0 then cyc = cyc + k * it; idleStats.cycles = idleStats.cycles + k * it end
+              end
+            end
+            lastKey, lA, lX, lY, lSP, lD, lDB, lC, lZ, lI, lV, lN, lCyc, lW, lVol = key, A, X, Y, SP, D, DB, C, Z, I, V, N, cyc, w, vol
+          else
+            lastKey = nil
+          end
+        end
       end
       s.A, s.X, s.Y, s.SP, s.D, s.DB, s.PB, s.C, s.Z, s.I, s.DF, s.XF, s.MF, s.V, s.N, s.E, s.cyc =
         A, X, Y, SP, D, DB, PB, C, Z, I, DF, XF, MF, V, N, E, cyc

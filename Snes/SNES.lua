@@ -280,10 +280,14 @@ function FA.NewSNES(rom)
       end
     end
   end
+  -- for the sound CPU's idle-loop skipping: every write, and every timer-counter read
+  local spcBus = { writes = 0, timer = 0 }
   local function rdS(a)
     if a >= 0xF0 and a <= 0xFF then
       if a >= 0xF4 and a <= 0xF7 then return apu.toSpc[a - 0xF4]
-      elseif a >= 0xFD then timers(); local v = apu.counter[a - 0xFD]; apu.counter[a - 0xFD] = 0; return v
+      elseif a >= 0xFD then
+        spcBus.timer = spcBus.timer + 1
+        timers(); local v = apu.counter[a - 0xFD]; apu.counter[a - 0xFD] = 0; return v
       elseif a == 0xF2 then return apu.dspAddr
       elseif a == 0xF3 then
         local r = apu.dspAddr % 128
@@ -296,6 +300,7 @@ function FA.NewSNES(rom)
     return aram[a]
   end
   local function wrS(a, v)
+    spcBus.writes = spcBus.writes + 1
     if a >= 0xF0 and a <= 0xFF then
       if a == 0xF1 then
         timers()
@@ -326,7 +331,22 @@ function FA.NewSNES(rom)
       aramVer[p] = aramVer[p] + 1
     end
   end
-  spc = FA.NewSPC700(rdS, wrS)
+  -- the sound-CPU cycle at which the next enabled timer ticks (its counter changes)
+  local function nextTimerTick()
+    local best = nil
+    for t = 0, 2 do
+      if floor(apu.control / 2 ^ t) % 2 == 1 then
+        local period = (t == 2) and 16 or 128
+        local tgt = apu.target[t]
+        if tgt == 0 then tgt = 256 end
+        -- next increment of this timer's counter (it may already be due: then it's <= now)
+        local at = apu.lastT + (tgt - apu.stage[t]) * period
+        if not best or at < best then best = at end
+      end
+    end
+    return best
+  end
+  spc = FA.NewSPC700(rdS, wrS, { bus = spcBus, nextEvent = nextTimerTick })
   snes.spc = spc
   local function hleEnter()
     apu.hle = "wait_cc"
@@ -367,7 +387,8 @@ function FA.NewSNES(rom)
   -- catch-up: run the sound CPU to where the main CPU is now
   local spcBase = 0
   local function spcCatchUp(cpuNow)
-    local target = spcBase + (cpuNow - frameStart) * SPC_PER_CPU
+    -- whole cycles: the sound CPU's clock stays an integer, so timer arithmetic is exact
+    local target = floor(spcBase + (cpuNow - frameStart) * SPC_PER_CPU)
     local cur = spc.cycles()
     if target <= cur then return end
     if apu.hle then
@@ -567,6 +588,9 @@ function FA.NewSNES(rom)
 
   -- ------------------------------------------------------------ CPU bus
   local codePage
+  -- counts for the CPUs' idle-loop skipping: every write, and every read whose value or side
+  -- effect depends on time or changes state ($2137-$21FF ports, joypad serial, $4212 status)
+  local idleBus = { writes = 0, volatile = 0 }
   function busRead(a)
     local r = a % 8192
     local idx = (a - r) / 8192
@@ -575,10 +599,17 @@ function FA.NewSNES(rom)
     t = romPage(idx)
     if t then return t[pageO[idx] + r] end
     local bank = floor(a / 65536) % 128
-    if bank <= 0x3F and r < 8192 and idx % 8 >= 1 and idx % 8 <= 2 then return ioRead(a) end
+    if bank <= 0x3F and r < 8192 and idx % 8 >= 1 and idx % 8 <= 2 then
+      local io_ = a % 65536
+      if (io_ >= 0x2137 and io_ <= 0x21FF) or io_ == 0x4016 or io_ == 0x4017 or io_ == 0x4212 then
+        idleBus.volatile = idleBus.volatile + 1
+      end
+      return ioRead(a)
+    end
     return floor((a % 65536) / 256)
   end
   function busWrite(a, v)
+    idleBus.writes = idleBus.writes + 1
     local r = a % 8192
     local idx = (a - r) / 8192
     local t = pageT[idx]
@@ -609,7 +640,7 @@ function FA.NewSNES(rom)
     local idx = floor(a / 8192)
     return pageT[idx] == wram or pageT[idx] == sram
   end
-  cpu = FA.New65816(busRead, busWrite, busRead, { maxLen = rom.maxLen or 48, isRAM = isRAM })
+  cpu = FA.New65816(busRead, busWrite, busRead, { maxLen = rom.maxLen or 48, isRAM = isRAM, idleBus = idleBus })
   codePage = cpu.codePage
   snes.cpu = cpu
   snes.read, snes.write = busRead, busWrite

@@ -2,10 +2,38 @@
 local _, FA = ...
 local floor = math.floor
 local AND, OR, XOR = FA.AND, FA.OR, FA.XOR
-function FA.NewSPC700(rd, wr)
+function FA.NewSPC700(rd, wr, opts)
   local A, X, Y, SP, PC = 0, 0, 0, 0xEF, 0
   local N, V, P, B, H, I, Z, C, PG = 0, 0, 0, 0, 0, 0, 0, 0, 0
   local cyc, halted = 0, false
+  -- idle loops: a backward branch that lands where the last one did with every register equal
+  -- and nothing written in between repeats identically: the main CPU is frozen during a
+  -- run() (catch-up), so only the timers can change what a read returns. Whole iterations are
+  -- skipped up to the budget, or up to the next timer tick when timer counters were read.
+  local sb = opts and opts.bus
+  local nextEvent = opts and opts.nextEvent
+  local idleStats = { cycles = 0 }
+  local runTarget = 0
+  local lT, lA, lX, lY, lSP, lPSW, lCyc, lW, lTm
+  local spcIdleOn = sb ~= nil
+  local function idle()
+    if not spcIdleOn then return end
+    local psw = N * 128 + V * 64 + P * 32 + B * 16 + H * 8 + I * 4 + Z * 2 + C
+    local w, tm = sb.writes, sb.timer
+    if lT == PC and A == lA and X == lX and Y == lY and SP == lSP and psw == lPSW and w == lW then
+      local it = cyc - lCyc
+      local limit = runTarget
+      if tm ~= lTm then
+        local ne = nextEvent and nextEvent()
+        if ne then limit = math.min(limit, ne - it) else limit = nil end
+      end
+      if limit and it > 0 then
+        local k = floor((limit - cyc) / it)
+        if k > 0 then cyc = cyc + k * it; idleStats.cycles = idleStats.cycles + k * it end
+      end
+    end
+    lT, lA, lX, lY, lSP, lPSW, lCyc, lW, lTm = PC, A, X, Y, SP, psw, cyc, w, tm
+  end
   local ops, CYC = {}, {}
   CYC[0] = 2
   ops[0] = function()  end
@@ -14,7 +42,7 @@ function FA.NewSPC700(rd, wr)
   CYC[2] = 4
   ops[2] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, OR[rd(a) * 256 + 1]) end
   CYC[3] = 5
-  ops[3] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 1) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[3] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 1) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[4] = 3
   ops[4] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; local r = OR[A * 256 + rd(a)]; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0; A = r end
   CYC[5] = 4
@@ -40,13 +68,13 @@ function FA.NewSPC700(rd, wr)
   CYC[15] = 8
   ops[15] = function() wr(256 + SP, floor(PC / 256)); SP = (SP + 255) % 256; wr(256 + SP, PC % 256); SP = (SP + 255) % 256; wr(256 + SP, (N * 128 + V * 64 + P * 32 + B * 16 + H * 8 + I * 4 + Z * 2 + C)); SP = (SP + 255) % 256; B = 1; I = 0; PC = rd(65502) + rd(65503) * 256 end
   CYC[16] = 2
-  ops[16] = function() local o = rd(PC); PC = (PC + 1) % 65536; if N == 0 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2 end end
+  ops[16] = function() local o = rd(PC); PC = (PC + 1) % 65536; if N == 0 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2; if o < 0 then idle() end end end
   CYC[17] = 8
   ops[17] = function() wr(256 + SP, floor(PC / 256)); SP = (SP + 255) % 256; wr(256 + SP, PC % 256); SP = (SP + 255) % 256; PC = rd(65500) + rd(65501) * 256 end
   CYC[18] = 4
   ops[18] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, AND[rd(a) * 256 + 254]) end
   CYC[19] = 5
-  ops[19] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 1) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[19] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 1) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[20] = 4
   ops[20] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + (o + X) % 256; local r = OR[A * 256 + rd(a)]; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0; A = r end
   CYC[21] = 5
@@ -78,7 +106,7 @@ function FA.NewSPC700(rd, wr)
   CYC[34] = 4
   ops[34] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, OR[rd(a) * 256 + 2]) end
   CYC[35] = 5
-  ops[35] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 2) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[35] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 2) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[36] = 3
   ops[36] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; local r = AND[A * 256 + rd(a)]; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0; A = r end
   CYC[37] = 4
@@ -100,17 +128,17 @@ function FA.NewSPC700(rd, wr)
   CYC[45] = 4
   ops[45] = function() wr(256 + SP, A); SP = (SP + 255) % 256 end
   CYC[46] = 5
-  ops[46] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if A ~= m then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[46] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if A ~= m then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[47] = 2
-  ops[47] = function() local o = rd(PC); PC = (PC + 1) % 65536; if true then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2 end end
+  ops[47] = function() local o = rd(PC); PC = (PC + 1) % 65536; if true then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2; if o < 0 then idle() end end end
   CYC[48] = 2
-  ops[48] = function() local o = rd(PC); PC = (PC + 1) % 65536; if N == 1 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2 end end
+  ops[48] = function() local o = rd(PC); PC = (PC + 1) % 65536; if N == 1 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2; if o < 0 then idle() end end end
   CYC[49] = 8
   ops[49] = function() wr(256 + SP, floor(PC / 256)); SP = (SP + 255) % 256; wr(256 + SP, PC % 256); SP = (SP + 255) % 256; PC = rd(65496) + rd(65497) * 256 end
   CYC[50] = 4
   ops[50] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, AND[rd(a) * 256 + 253]) end
   CYC[51] = 5
-  ops[51] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 2) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[51] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 2) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[52] = 4
   ops[52] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + (o + X) % 256; local r = AND[A * 256 + rd(a)]; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0; A = r end
   CYC[53] = 5
@@ -142,7 +170,7 @@ function FA.NewSPC700(rd, wr)
   CYC[66] = 4
   ops[66] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, OR[rd(a) * 256 + 4]) end
   CYC[67] = 5
-  ops[67] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 4) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[67] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 4) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[68] = 3
   ops[68] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; local r = XOR[A * 256 + rd(a)]; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0; A = r end
   CYC[69] = 4
@@ -168,13 +196,13 @@ function FA.NewSPC700(rd, wr)
   CYC[79] = 6
   ops[79] = function() local o = rd(PC); PC = (PC + 1) % 65536; wr(256 + SP, floor(PC / 256)); SP = (SP + 255) % 256; wr(256 + SP, PC % 256); SP = (SP + 255) % 256; PC = 65280 + o end
   CYC[80] = 2
-  ops[80] = function() local o = rd(PC); PC = (PC + 1) % 65536; if V == 0 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2 end end
+  ops[80] = function() local o = rd(PC); PC = (PC + 1) % 65536; if V == 0 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2; if o < 0 then idle() end end end
   CYC[81] = 8
   ops[81] = function() wr(256 + SP, floor(PC / 256)); SP = (SP + 255) % 256; wr(256 + SP, PC % 256); SP = (SP + 255) % 256; PC = rd(65492) + rd(65493) * 256 end
   CYC[82] = 4
   ops[82] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, AND[rd(a) * 256 + 251]) end
   CYC[83] = 5
-  ops[83] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 4) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[83] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 4) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[84] = 4
   ops[84] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + (o + X) % 256; local r = XOR[A * 256 + rd(a)]; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0; A = r end
   CYC[85] = 5
@@ -198,7 +226,7 @@ function FA.NewSPC700(rd, wr)
   CYC[94] = 4
   ops[94] = function() local o = rd(PC) + rd((PC + 1) % 65536) * 256; PC = (PC + 2) % 65536; local a = o; local r = Y - rd(a); C = (r >= 0) and 1 or 0; r = r % 256; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0 end
   CYC[95] = 3
-  ops[95] = function() local o = rd(PC) + rd((PC + 1) % 65536) * 256; PC = (PC + 2) % 65536; PC = o end
+  ops[95] = function() local o = rd(PC) + rd((PC + 1) % 65536) * 256; PC = (PC + 2) % 65536; local back = o < PC; PC = o; if back then idle() end end
   CYC[96] = 2
   ops[96] = function() C = 0 end
   CYC[97] = 8
@@ -206,7 +234,7 @@ function FA.NewSPC700(rd, wr)
   CYC[98] = 4
   ops[98] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, OR[rd(a) * 256 + 8]) end
   CYC[99] = 5
-  ops[99] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 8) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[99] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 8) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[100] = 3
   ops[100] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; local r = A - rd(a); C = (r >= 0) and 1 or 0; r = r % 256; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0 end
   CYC[101] = 4
@@ -232,13 +260,13 @@ function FA.NewSPC700(rd, wr)
   CYC[111] = 5
   ops[111] = function() local lo, hi; SP = (SP + 1) % 256; lo = rd(256 + SP); SP = (SP + 1) % 256; hi = rd(256 + SP); PC = lo + hi * 256 end
   CYC[112] = 2
-  ops[112] = function() local o = rd(PC); PC = (PC + 1) % 65536; if V == 1 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2 end end
+  ops[112] = function() local o = rd(PC); PC = (PC + 1) % 65536; if V == 1 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2; if o < 0 then idle() end end end
   CYC[113] = 8
   ops[113] = function() wr(256 + SP, floor(PC / 256)); SP = (SP + 255) % 256; wr(256 + SP, PC % 256); SP = (SP + 255) % 256; PC = rd(65488) + rd(65489) * 256 end
   CYC[114] = 4
   ops[114] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, AND[rd(a) * 256 + 247]) end
   CYC[115] = 5
-  ops[115] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 8) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[115] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 8) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[116] = 4
   ops[116] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + (o + X) % 256; local r = A - rd(a); C = (r >= 0) and 1 or 0; r = r % 256; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0 end
   CYC[117] = 5
@@ -270,7 +298,7 @@ function FA.NewSPC700(rd, wr)
   CYC[130] = 4
   ops[130] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, OR[rd(a) * 256 + 16]) end
   CYC[131] = 5
-  ops[131] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 16) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[131] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 16) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[132] = 3
   ops[132] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; local m = rd(a); local d = A; local r = d + m + C; H = (d % 16 + m % 16 + C > 15) and 1 or 0; V = ((d < 128) == (m < 128) and (d < 128) ~= (r % 256 < 128)) and 1 or 0; C = (r > 255) and 1 or 0; r = r % 256; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0; A = r end
   CYC[133] = 4
@@ -296,13 +324,13 @@ function FA.NewSPC700(rd, wr)
   CYC[143] = 5
   ops[143] = function() local im = rd(PC); local da = PG + rd((PC + 1) % 65536); PC = (PC + 2) % 65536; rd(da); wr(da, im) end
   CYC[144] = 2
-  ops[144] = function() local o = rd(PC); PC = (PC + 1) % 65536; if C == 0 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2 end end
+  ops[144] = function() local o = rd(PC); PC = (PC + 1) % 65536; if C == 0 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2; if o < 0 then idle() end end end
   CYC[145] = 8
   ops[145] = function() wr(256 + SP, floor(PC / 256)); SP = (SP + 255) % 256; wr(256 + SP, PC % 256); SP = (SP + 255) % 256; PC = rd(65484) + rd(65485) * 256 end
   CYC[146] = 4
   ops[146] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, AND[rd(a) * 256 + 239]) end
   CYC[147] = 5
-  ops[147] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 16) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[147] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 16) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[148] = 4
   ops[148] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + (o + X) % 256; local m = rd(a); local d = A; local r = d + m + C; H = (d % 16 + m % 16 + C > 15) and 1 or 0; V = ((d < 128) == (m < 128) and (d < 128) ~= (r % 256 < 128)) and 1 or 0; C = (r > 255) and 1 or 0; r = r % 256; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0; A = r end
   CYC[149] = 5
@@ -334,7 +362,7 @@ function FA.NewSPC700(rd, wr)
   CYC[162] = 4
   ops[162] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, OR[rd(a) * 256 + 32]) end
   CYC[163] = 5
-  ops[163] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 32) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[163] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 32) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[164] = 3
   ops[164] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; local m = rd(a); m = 255 - m; local d = A; local r = d + m + C; H = (d % 16 + m % 16 + C > 15) and 1 or 0; V = ((d < 128) == (m < 128) and (d < 128) ~= (r % 256 < 128)) and 1 or 0; C = (r > 255) and 1 or 0; r = r % 256; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0; A = r end
   CYC[165] = 4
@@ -360,13 +388,13 @@ function FA.NewSPC700(rd, wr)
   CYC[175] = 4
   ops[175] = function() wr(PG + X, A); X = (X + 1) % 256 end
   CYC[176] = 2
-  ops[176] = function() local o = rd(PC); PC = (PC + 1) % 65536; if C == 1 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2 end end
+  ops[176] = function() local o = rd(PC); PC = (PC + 1) % 65536; if C == 1 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2; if o < 0 then idle() end end end
   CYC[177] = 8
   ops[177] = function() wr(256 + SP, floor(PC / 256)); SP = (SP + 255) % 256; wr(256 + SP, PC % 256); SP = (SP + 255) % 256; PC = rd(65480) + rd(65481) * 256 end
   CYC[178] = 4
   ops[178] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, AND[rd(a) * 256 + 223]) end
   CYC[179] = 5
-  ops[179] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 32) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[179] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 32) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[180] = 4
   ops[180] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + (o + X) % 256; local m = rd(a); m = 255 - m; local d = A; local r = d + m + C; H = (d % 16 + m % 16 + C > 15) and 1 or 0; V = ((d < 128) == (m < 128) and (d < 128) ~= (r % 256 < 128)) and 1 or 0; C = (r > 255) and 1 or 0; r = r % 256; N = (r >= 128) and 1 or 0; Z = (r == 0) and 1 or 0; A = r end
   CYC[181] = 5
@@ -398,7 +426,7 @@ function FA.NewSPC700(rd, wr)
   CYC[194] = 4
   ops[194] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, OR[rd(a) * 256 + 64]) end
   CYC[195] = 5
-  ops[195] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 64) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[195] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 64) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[196] = 4
   ops[196] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; rd(a); wr(a, A) end
   CYC[197] = 5
@@ -424,13 +452,13 @@ function FA.NewSPC700(rd, wr)
   CYC[207] = 9
   ops[207] = function() local r = Y * A; A = r % 256; Y = floor(r / 256); N = (Y >= 128) and 1 or 0; Z = (Y == 0) and 1 or 0 end
   CYC[208] = 2
-  ops[208] = function() local o = rd(PC); PC = (PC + 1) % 65536; if Z == 0 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2 end end
+  ops[208] = function() local o = rd(PC); PC = (PC + 1) % 65536; if Z == 0 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2; if o < 0 then idle() end end end
   CYC[209] = 8
   ops[209] = function() wr(256 + SP, floor(PC / 256)); SP = (SP + 255) % 256; wr(256 + SP, PC % 256); SP = (SP + 255) % 256; PC = rd(65476) + rd(65477) * 256 end
   CYC[210] = 4
   ops[210] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, AND[rd(a) * 256 + 191]) end
   CYC[211] = 5
-  ops[211] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 64) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[211] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 64) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[212] = 5
   ops[212] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + (o + X) % 256; rd(a); wr(a, A) end
   CYC[213] = 6
@@ -452,7 +480,7 @@ function FA.NewSPC700(rd, wr)
   CYC[221] = 2
   ops[221] = function() A = Y; N = (A >= 128) and 1 or 0; Z = (A == 0) and 1 or 0 end
   CYC[222] = 6
-  ops[222] = function() local m = rd(PG + (rd(PC) + X) % 256); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if A ~= m then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[222] = function() local m = rd(PG + (rd(PC) + X) % 256); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if A ~= m then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[223] = 3
   ops[223] = function() if C == 1 or A > 153 then A = (A + 96) % 256; C = 1 end; if H == 1 or A % 16 > 9 then A = (A + 6) % 256 end; N = (A >= 128) and 1 or 0; Z = (A == 0) and 1 or 0 end
   CYC[224] = 2
@@ -462,7 +490,7 @@ function FA.NewSPC700(rd, wr)
   CYC[226] = 4
   ops[226] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, OR[rd(a) * 256 + 128]) end
   CYC[227] = 5
-  ops[227] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 128) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[227] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 128) % 2 == 1 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[228] = 3
   ops[228] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; A = rd(a); N = (A >= 128) and 1 or 0; Z = (A == 0) and 1 or 0 end
   CYC[229] = 4
@@ -488,13 +516,13 @@ function FA.NewSPC700(rd, wr)
   CYC[239] = 7
   ops[239] = function() halted = true end
   CYC[240] = 2
-  ops[240] = function() local o = rd(PC); PC = (PC + 1) % 65536; if Z == 1 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2 end end
+  ops[240] = function() local o = rd(PC); PC = (PC + 1) % 65536; if Z == 1 then if o >= 128 then o = o - 256 end; PC = (PC + o) % 65536; cyc = cyc + 2; if o < 0 then idle() end end end
   CYC[241] = 8
   ops[241] = function() wr(256 + SP, floor(PC / 256)); SP = (SP + 255) % 256; wr(256 + SP, PC % 256); SP = (SP + 255) % 256; PC = rd(65472) + rd(65473) * 256 end
   CYC[242] = 4
   ops[242] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + o; wr(a, AND[rd(a) * 256 + 127]) end
   CYC[243] = 5
-  ops[243] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 128) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2 end end
+  ops[243] = function() local m = rd(PG + rd(PC)); local rel = rd((PC + 1) % 65536); PC = (PC + 2) % 65536; if floor(m / 128) % 2 == 0 then if rel >= 128 then rel = rel - 256 end; PC = (PC + rel) % 65536; cyc = cyc + 2; if rel < 0 then idle() end end end
   CYC[244] = 4
   ops[244] = function() local o = rd(PC); PC = (PC + 1) % 65536; local a = PG + (o + X) % 256; A = rd(a); N = (A >= 128) and 1 or 0; Z = (A == 0) and 1 or 0 end
   CYC[245] = 5
@@ -520,8 +548,12 @@ function FA.NewSPC700(rd, wr)
   CYC[255] = 7
   ops[255] = function() halted = true end
   local spc = {}
+  spc.idleStats = sb and idleStats
   function spc.run(budget)
     local target = cyc + budget
+    runTarget = target
+    spcIdleOn = sb ~= nil and spc.idle ~= false
+    lT = nil
     while cyc < target and not halted do
       local op = rd(PC)
       PC = (PC + 1) % 65536
