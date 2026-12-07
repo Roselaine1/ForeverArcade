@@ -57,11 +57,11 @@ Click the game screen to give it the keyboard. **Esc** gives the keyboard back t
 | Select | Right Shift or Backspace | Right Shift or Backspace |
 
 - **Controller:** type `/arcade gamepad` once (turns on WoW's controller support), click the game screen, then use the d-pad or left stick, B/A, Start (Menu) and Select (Back). For SNES games (Xbox-style labels): A is SNES B, B is SNES A, X is SNES Y, Y is SNES X, so the buttons sit where they do on a SNES pad. Shoulders and triggers = L/R.
-- **Two players:** press **2P**. Player 2 uses the arrow keys plus numpad 1 (B), 2 (A), 3 (Start) and 0 (Select); on SNES also numpad 4 (Y), 5 (X), 7 (L) and 9 (R). Player 1 keeps W A S D. Change with `/arcade bind2 <BUTTON> <KEY>`.
-- **Light gun** (Duck Hunt, Hogan's Alley...): press **Zapper**, aim with the mouse over the screen and click to shoot. It's remembered per game.
+- **Two players:** click controller port 2 on the console. Player 2 uses the arrow keys plus numpad 1 (B), 2 (A), 3 (Start) and 0 (Select); on SNES also numpad 4 (Y), 5 (X), 7 (L) and 9 (R). Player 1 keeps W A S D. Change with `/arcade bind2 <BUTTON> <KEY>`.
+- **Light gun** (Duck Hunt, Hogan's Alley...): click port 2 again to plug in the light gun, aim with the mouse over the screen and click to shoot. It's remembered per game.
 - **Change a control:** `/arcade bind A L` (makes L the A button). Show controls: `/arcade binds`. Reset: `/arcade resetbinds`. NES and SNES keep separate controls; these commands work on the system of the game that's running.
 
-Buttons under the screen: **Games** (your library), **Pause/Resume**, **Reset** (console reset), **Save / Load** (one save state per game, kept between sessions), **Fast** (draws every other line; use it if a game runs slowly), **- / +** (window size), **Mute** (also `/arcade sound`). Battery saves (games that save on the cartridge) are kept automatically. The line under the buttons shows the speed (100% = full speed).
+The game plays on a little TV (the Tides Aloft monitor) standing on a console. Click the **cartridge slot** to pick a game and watch the cartridge go in. The console has **RESET**, **PAUSE**, **SAVE / LOAD** (one save state per game, kept between sessions; F5 / F9 while playing), a **TURBO** switch (draws every other line; use it if a game runs slowly), **controller ports** (click port 2 for a second controller, again for the light gun), a green **display** with what's happening and the speed, and an **NES / SNES** badge. The TV has a **power** button, a **volume** knob and a corner **grip** to resize (the picture always stays sharp); F11 is full screen. Right-click for casing colour (beige, charcoal, black or off), scanlines, effects and picture size. Battery saves are kept automatically.
 
 Type `/arcade help` for the full list of commands.
 
@@ -80,7 +80,7 @@ The .bat is plain Windows commands with nothing hidden: it doesn't download anyt
 
 - NES sound is rebuilt from pre-recorded tones because WoW can't generate audio: melodies, bass and noise drums play. Sampled sounds (DPCM) are replaced by generic kick, snare and hat hits (`/arcade drums` turns them off), sampled voices are silent, the extra sound chips in some Japanese cartridges are silent, and fast effects can sound a little stepped. Volume follows your WoW master volume.
 - SNES sound needs a sound pack (see above). Music plays in mono, echo and reverb are included, and very long notes, slides and fades can be heard as a small step now and then.
-- Speed depends on the game and your PC. Busy full-screen SNES effects (rotating Mode 7 floors, wavy photos) cost the most. Press **Fast** if a game runs slowly.
+- Speed depends on the game and your PC. Busy full-screen SNES effects (rotating Mode 7 floors, wavy photos) cost the most. Flip the **TURBO** switch if a game runs slowly.
 - Famicom Disk System games (`.fds`) aren't supported.
 - A few rare hardware tricks aren't emulated, so a handful of games may show glitches.
 

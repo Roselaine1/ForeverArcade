@@ -190,7 +190,7 @@ def plug(name, colour):
     w, h = 18, 34
     img = canvas(w, h)
     d = ImageDraw.Draw(img)
-    d.line(R(9, 12, 9, 20, 11, 26, 11, 34), fill=(26, 26, 28, 255), width=round(3 * T), joint='curve')
+    d.line(R(9, 12, 9, 16, 12, 21, 14.5, 27, 15, 34), fill=(26, 26, 28, 255), width=round(2.6 * T), joint='curve')
     d.rounded_rectangle(R(1, 0, 17, 12), 3 * T, fill=colour + (255,))
     d.rounded_rectangle(R(1, 0, 17, 4), 2 * T, fill=shade(colour, 28) + (255,))
     d.rounded_rectangle(R(6, 11, 12, 15), 1.5 * T, fill=shade(colour, -30) + (255,))

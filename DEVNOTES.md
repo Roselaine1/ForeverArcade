@@ -44,8 +44,19 @@ addon) holds only what players need. Dev scripts find the addon at the repo root
     from 4096-byte chunk strings), DMA/HDMA, timers, NMI/IRQ, joypads, SPC700 catch-up and a
     clean-room boot-upload (IPL) handler so no Nintendo boot ROM is needed. Save states, SRAM.
   - `UI/SnesAudio.lua`: SNES sound player (see "SNES sound" below).
-  - `UI/Main.lua`: window, library (scans addons for `## X-FA-Game`, `## X-FA-System`), input,
-    saves, minimap, slash. Machines share one interface: `frame(render)`, `setButtons(p1, p2)`,
+  - `UI/Monitor.lua`: the TV. The window (`ForeverArcadeFrame`) is the picture, 256x240 units,
+    scaled so one game pixel is n whole physical pixels (biggest that fits, or `db.pixelScale`).
+    Draws Rose's Tides Aloft casing (`Media/Monitor/`, layout table `FA.BEZEL`) in design units
+    (`bz` = ph/1080*1.1 physical px; shrunk only when the picture is narrower than 660 units),
+    power button + CRT effect, status light, volume knob, scanlines, grip, full screen.
+  - `UI/Console.lua`: the console under the TV: slot + animated cartridge (cut off at the slot
+    line), green display (`setDisplay`/`flash`), RESET/PAUSE/SAVE/LOAD, TURBO, ports, NES/SNES
+    badge. Art and layout numbers come from `tools/build_console_art.py`, which writes
+    `Media/Console/*.tga` and `UI/ConsoleArt.lua` (edit the script, never those files).
+    `UI/Menu.lua`: right-click menu (MenuUtil, or a plain list).
+  - `UI/Main.lua`: wiring, library (scans addons for `## X-FA-Game`, `## X-FA-System`), input,
+    saves, minimap, slash. Picking a game: eject old cartridge, make the machine, insert, start it
+    under the TV's switch-on effect (`pickSeq` drops callbacks of older picks). Machines share one interface: `frame(render)`, `setButtons(p1, p2)`,
     `reset()`, `getState()/setState()`, `.ppu` (fb, dirty, invalidate), battery RAM. `SYS` holds
     per-system button bits, default keys (`db.binds*` for NES, `db.sbinds*` for SNES) and pad maps.
   - `ForeverArcade ROM Converter.html`: offline converter. The `// BEGIN CORE ... // END CORE`
@@ -84,6 +95,9 @@ PLAYER_REGEN_DISABLED).
     python3 tests/test_wow.py /tmp/fa_addons   # mocked WoW client end to end (NES + SNES)
 SNES (public test material only):
     git clone --depth 1 https://github.com/PeterLemon/SNES.git ../snes-tests  # krom's test ROMs + reference PNGs
+    python3 tests/test_mock_layout.py; python3 tests/test_art.py   # mock layout, console art
+    python3 tests/test_monitor.py                         # TV + console (needs /tmp/fa_addons)
+    python3 tests/shots_monitor.py /tmp/shots /tmp/fa_shots_addons   # screenshots to check by eye
     python3 snestools/batch_png.py ../snes-tests/PPU 150        # pixel match vs reference screenshots
     python3 snestools/batch_png.py ../snes-tests/CPUTest/CPU 150
     python3 snestools/final_frame.py 2500 ../snes-tests/CPUTest/SPC700/*/*.sfc   # SPC700 tests run to the end

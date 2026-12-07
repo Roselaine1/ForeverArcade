@@ -8,8 +8,8 @@ local ADDON, FA = ...
 local floor, max, min = math.floor, math.max, math.min
 
 local INK = { beige = { 84, 78, 66 }, charcoal = { 196, 198, 204 }, black = { 176, 178, 184 } }
-local BADGE = { beige = { { 96, 90, 76 }, { 235, 228, 205 } }, charcoal = { { 40, 41, 44 }, { 120, 122, 128 } },
-                black = { { 20, 20, 22 }, { 92, 93, 98 } } }
+local BADGE = { beige = { { 96, 90, 76 }, { 235, 228, 205 } }, charcoal = { { 156, 158, 164 }, { 28, 29, 31 } },
+                black = { { 128, 130, 136 }, { 8, 8, 10 } } }
 local GREEN = { 0.35, 1, 0.47 }
 local FONT_TEXT = "Fonts\\ARIALN.TTF"
 local FONT_BADGE = "Fonts\\FRIZQT__.TTF"
@@ -274,6 +274,7 @@ function FA.NewConsole(main, M, db)
       f:SetFont(FONT_TEXT, max(4, 7 * b))
       f:ClearAllPoints()
       local cx = select(4, f.part:GetPoint(1)) or 0
+      if f.part == parts.port1 or f.part == parts.port2 then cx = cx - 6 * b end   -- clear of the plug's cable
       f:SetPoint("CENTER", con, "TOPLEFT", cx, -A.labelY * b)
     end
     for key, plug in pairs(plugs) do

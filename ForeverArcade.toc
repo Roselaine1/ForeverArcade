@@ -2,7 +2,7 @@
 ## Title: Forever Arcade
 ## Notes: An NES and SNES emulator in a window. Play your own games during flights, queues and breaks.
 ## Author: Rose Laine
-## Version: 1.6.0
+## Version: 1.7.0
 ## SavedVariables: ForeverArcadeDB
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 

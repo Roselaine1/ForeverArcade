@@ -1,4 +1,4 @@
-FOREVER ARCADE 1.6.0 - an NES and SNES emulator for WoW: Forever
+FOREVER ARCADE 1.7.0 - an NES and SNES emulator for WoW: Forever
 by Rose Laine
 
 INSTALL
@@ -10,7 +10,8 @@ INSTALL
 3. Unzip that download into the same AddOns folder. Each game becomes its own
    ForeverArcade_<Name> folder.
 4. Restart WoW (new addons need a full restart, not /reload).
-5. Type /arcade or click the gear button on the minimap, then pick a game.
+5. Type /arcade or click the gear button on the minimap, then pick a game: click the
+   cartridge slot on top of the console.
 
 PLAYING
 Click the game screen to give it the keyboard. Esc gives the keyboard back to WoW.
@@ -22,10 +23,10 @@ Entering combat also gives it back automatically.
   Select   Right Shift or Backspace
 Controller: type /arcade gamepad once (turns on WoW's controller support), click the
 game screen, then use the d-pad or left stick, B/A, Start (Menu) and Select (Back).
-Two players: press 2P. Player 2 uses the arrow keys plus numpad 1 (B), 2 (A), 3 (Start)
+Two players: click controller port 2 on the console. Player 2 uses the arrow keys plus numpad 1 (B), 2 (A), 3 (Start)
 and 0 (Select); player 1 keeps W A S D. Change with /arcade bind2 <BUTTON> <KEY>.
-Light gun (Duck Hunt, Hogan's Alley...): press Zapper, aim with the mouse over the screen
-and click to shoot. It's remembered per game.
+Light gun (Duck Hunt, Hogan's Alley...): click port 2 again to plug in the light gun, aim
+with the mouse over the screen and click to shoot. It's remembered per game.
 Change a control:  /arcade bind A L     (makes L the A button)
 Show controls:     /arcade binds        Reset: /arcade resetbinds
 
@@ -43,13 +44,23 @@ Two players: player 2 uses the arrow keys plus numpad 1 (B), 2 (A), 4 (Y), 5 (X)
 NES and SNES keep separate controls. /arcade bind and /arcade binds work on the system
 of the game that's running.
 
-Buttons under the screen:
-  Games  your library        Pause/Resume
-  Reset  console reset       Save / Load   one save state per game, kept between sessions
-  Fast   draws every other line; use it if a game runs slowly
-  - / +  window size        Mute   sound on/off (also /arcade sound)
+THE TV AND CONSOLE
+The game plays on a little TV standing on a console:
+  Cartridge slot   click it (or the cartridge) to pick a game; the cartridge slides in
+  RESET            console reset
+  PAUSE            pause / resume
+  SAVE / LOAD      one save state per game, kept between sessions (F5 / F9 while playing)
+  TURBO            draws every other line; use it if a game runs slowly
+  Ports 1 and 2    click port 2 for a second controller, again for the light gun (NES)
+  Green display    what's happening and the speed (100% = full speed)
+  NES / SNES       the system of the game that's in
+  Power button     switches the TV off (the game pauses and keeps its save)
+  Volume knob      sound on/off (also /arcade sound)
+  Corner grip      drag to resize; the picture always stays sharp. Double-click: biggest
+F11 (or /arcade full) switches full screen on and off. Right-click the TV or console for
+the menu: casing colour (beige, charcoal, black or off), scanlines, effects, picture size,
+two players, light gun, drums and controls. Drag the casing to move the TV.
 Battery saves (games that save on the cartridge) are kept automatically.
-The line under the buttons shows the speed (100% = full speed).
 
 SNES SOUND (SOUND PACKS)
 WoW can only play sound files that were already there when it started, so SNES music
