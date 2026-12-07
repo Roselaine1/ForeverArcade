@@ -225,8 +225,10 @@ frame._scripts.OnKeyUp(frame, 'UP'); frame._scripts.OnKeyUp(frame, 'W')
 # zapper: aim inside the screen and click
 zap = [f for f in G.MOCK.frames.values() if f._text in ('Zapper',)][0]; zap.Click(zap)
 assert nes.zapper.on
-sc = frame._scale or 1
-G.MOCK.cursor[1] = (100 + 50) * 1; G.MOCK.cursor[2] = (600 - 40) * 1
+# aim at the middle of game pixel (50, 40), in physical pixels from the screen's real position
+scr_tex = [t for t in G.MOCK.textures.values() if t._tex and 'masks' in str(t._tex)][0]._parent
+sl, sb, sw, sh = G.MOCK.rect(scr_tex)
+G.MOCK.setCursorPhysical(sl + (50.5 / 256) * sw, sb + sh - (40.5 / 240) * sh)
 holder._scripts.OnMouseDown(holder)
 G.MOCK.now = G.MOCK.now + 0.02; frame._scripts.OnUpdate(frame, 0.02)
 assert nes.zapper.trigger and nes.zapper.x == 50 and nes.zapper.y == 40, (nes.zapper.trigger, nes.zapper.x, nes.zapper.y)
