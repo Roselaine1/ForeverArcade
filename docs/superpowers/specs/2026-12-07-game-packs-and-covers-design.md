@@ -15,8 +15,11 @@ one tool at her games folder, have everything land in a few tidy folders, and br
 - **The converter page does it, not a Python script.** It gets a "Choose your games folder" button that searches
   every subfolder. (Rose was told a Python script would be a second copy of the converter and would need Python
   installed. She went with the page.)
-- **Covers come from pictures she supplies.** The page matches pictures to games by name: her own photos, or a
-  RetroArch box-art folder. It never downloads art itself. Games without a picture get a plain label.
+- **Covers come from libretro's box-art collection on GitHub, or from pictures she supplies.**
+  - A "Find covers online" button fetches box art from the libretro-thumbnails repos, the same collection
+    RetroArch uses. (Rose asked for this after first being told the page would stay offline.)
+  - Her own pictures, matched by name, win over downloaded ones.
+  - Games with neither get a plain label.
 - **The "Your games" screen becomes a cover shelf (option A):** a grid of covers with titles under them, plus a
   search box and an A–Z strip.
 
@@ -41,7 +44,7 @@ one tool at her games folder, have everything land in a few tidy folders, and br
 
 ## Non-goals
 
-- Downloading cover art or game information from the internet.
+- Downloading anything except at Rose's click, and downloading anything but pictures and libretro's game lists.
 - A Python version of the converter.
 - Deleting old folders automatically, whether from the page, the .bat or the addon.
 - Unloading a letter after play. WoW can't unload addons; memory is freed at logout or `/reload`, as today.
@@ -52,8 +55,12 @@ one tool at her games folder, have everything land in a few tidy folders, and br
 - A rebuild silently dropping games from the list. This could happen if only some files are chosen and a
   letter pack gets replaced by a smaller one, with no warning.
 - Lost saves after switching to packs.
-- Breaking the CLAUDE.md rules: the page stays offline; nothing runs on its own; no game files or pictures go
-  in the repo; tests use only public test ROMs and homebrew, plus covers the tests make themselves.
+- Breaking the CLAUDE.md rules:
+  - The page goes online only when "Find covers online" is clicked, and it never runs anything it downloads.
+  - Nothing runs on its own.
+  - No game files or box art go in the repo.
+  - Tests use only public test ROMs and homebrew, plus covers the tests make themselves. Downloads in tests are
+    faked, and Claude never fetches box art itself.
 
 ## Constraints (from WoW and the project)
 
@@ -79,8 +86,12 @@ one tool at her games folder, have everything land in a few tidy folders, and br
    - **A Python script.** It would duplicate the converter (mapper and chip checks, encoding), and Rose would need
      Python installed.
 3. **Covers.**
-   - **Pictures Rose supplies, matched by name (chosen).**
-   - **The page downloads box art.** Rejected: the page stays offline, and the art belongs to the publishers.
+   - **libretro's box art, fetched by the page when Rose clicks (chosen by Rose),** plus pictures she supplies.
+   - **Pictures she supplies only.** This was the first proposal: an offline page, but Rose would have to gather
+     hundreds of pictures herself.
+   - **Clone the libretro-thumbnails repo with GitHub Desktop and point the page at it.** This needs no download
+     code, but the repo also holds title screens, logos and snapshots: far more to download and store than the
+     few hundred covers she needs.
    - **A cover drawn for each game.** Rejected: drawn covers wouldn't look like her games.
 
 ## The design
@@ -117,6 +128,37 @@ one tool at her games folder, have everything land in a few tidy folders, and br
   - If there's no exact match, the page compares titles with the bracketed tags removed.
   - In the page's table, each row shows the matched thumbnail. Clicking it picks a different picture for that game.
     This is how phone photos with names like `IMG_1234.jpg` get used.
+- **Find covers online** (a button on the page, used only when clicked):
+  1. **Identify each game by its contents, not its file name.**
+     - The page downloads libretro's game list for each system it needs from the libretro-database repo:
+       `metadat/no-intro/Nintendo - Nintendo Entertainment System.dat` (about 3 MB) and the SNES one.
+     - It looks up each game's CRC32 (the game id) to get the official name, e.g. "Metal Gear (USA)".
+     - This works even when a file is named `mg.nes`.
+     - The NES list has entries both with and without the 16-byte header. If the whole-file CRC isn't listed,
+       the page tries the CRC without the header too.
+  2. **Download that game's box art** from
+     `https://raw.githubusercontent.com/libretro-thumbnails/<Repo>/master/Named_Boxarts/<Name>.png`.
+     - `<Repo>` is `Nintendo_-_Nintendo_Entertainment_System` or
+       `Nintendo_-_Super_Nintendo_Entertainment_System`.
+     - In `<Name>`, the characters `&*/:`<>?\|"` are replaced with `_` (libretro's naming rule).
+     - raw.githubusercontent.com allows these downloads from a local page: it answers
+       `access-control-allow-origin: *`, checked 2026-12-07.
+  3. **Fallback for games not in the list** (hacks, homebrew, odd dumps):
+     - The page fetches the list of box-art names once per system from the GitHub API (one request).
+     - It matches by title with tags removed, preferring (USA), then (World), then (Europe), then any.
+     - If that list can't be fetched, these games are skipped.
+  4. **Rose's own pictures always win.** Downloads only fill games that have no picture of hers.
+  5. **Speed and errors** (*Claude's call*):
+     - Downloads run a few at a time and show progress.
+     - A failed download is retried once, then marked "couldn't download" in the table.
+     - A missing picture is marked "no cover found".
+     - Nothing stops the zip from being built.
+  6. **Keeping covers for next time** (*Claude's call*):
+     - A "Save these covers" button downloads `ForeverArcade Covers.zip`: the found pictures as PNGs, named like
+       her game files.
+     - Unzipped into her games folder, they're matched locally on the next rebuild, with no re-download.
+  7. **Titles** (*Claude's call*): when a game is identified, its title in the table becomes the official name
+     with tags removed, unless Rose has already edited that title.
 - **Texture** (*Claude's call*): a 256×256 TGA (24-bit, uncompressed).
   - The picture is fitted, keeping its proportions, into the top-left 192×256 (3:4 portrait) area on a dark
     background.
@@ -185,6 +227,16 @@ one tool at her games folder, have everything land in a few tidy folders, and br
   - The partial-pick warning shows.
   - The sound pack name comes from the title.
   - Ids equal today's CRC32 ids.
+  - Find covers online is tested with a faked `fetch`, using a made-up game list and made-up pictures:
+    - Lookup by CRC, with and without the header.
+    - Name escaping.
+    - The title fallback and its region preference.
+    - Retry then "couldn't download".
+    - Her own pictures winning over downloads.
+    - Title replacement that respects her edits.
+    - The covers zip.
+  - One real check from a local (`file://`) page in headless Chromium: downloading libretro's NES game list works.
+    That list is text, not art.
 - **Addon (wowmock):**
   - `scanGames` reads packs and old folders, and removes duplicates.
   - The shelf creates only visible tiles.
@@ -193,6 +245,7 @@ one tool at her games folder, have everything land in a few tidy folders, and br
   - The old-folders notice appears.
   - The mock gains `GetAddOnMetadata` for any `X-` field and an `EditBox` if it lacks them.
 - **Screenshot** of the shelf with homebrew titles and made-up covers, for Rose to look at.
+- **To check by Rose:** Find covers online on her real library, and how many games got covers.
 - **To check in real WoW** (the mock can't prove these):
   - A cover shows before its letter has loaded.
   - 40+ `X-FA-G` lines in one TOC are all read.
