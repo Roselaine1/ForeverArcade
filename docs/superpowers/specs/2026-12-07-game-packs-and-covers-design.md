@@ -167,6 +167,32 @@ one tool at her games folder, have everything land in a few tidy folders, and br
 - **No picture:** the shelf draws the cartridge art already in the addon (`Media/Console/cart.tga`) with the title
   written on it. No file is made.
 
+### One click: "Update my games" (added 2026-12-07 at Rose's request: "so I don't have to go through multiple steps")
+
+In Edge and Chrome, which have the File System Access API, the page writes straight into AddOns:
+
+1. **First time.**
+   - Rose picks her games folder (read and write) and her AddOns folder (read and write).
+   - The page checks that the AddOns folder holds `ForeverArcade\ForeverArcade.toc`, and refuses with a plain
+     message if it doesn't.
+   - Both folder handles are kept in the page's IndexedDB.
+   - If the browser won't keep them, Rose simply picks the folders again each time.
+2. **Every time, one button: "Update my games".**
+   - The browser asks to confirm access to the two folders.
+   - The page reads the whole games folder, including subfolders, and identifies the games.
+   - It downloads missing covers. There's a "Find covers online" checkbox, on by default and remembered.
+   - It writes the letter packs into AddOns and saves the downloaded covers as PNGs into a `Forever Arcade covers`
+     subfolder of the games folder.
+   - It shows a summary: games added, covers found, any problems, and "Restart WoW to see them".
+3. **What it may change in AddOns** (*Claude's call*):
+   - Only folders named exactly `ForeverArcade_Games_<L>` or `ForeverArcade_SNES_<L>`.
+   - Each pack it builds replaces that folder's old contents.
+   - A pack folder for a letter that no longer has games is removed.
+   - Nothing else in AddOns is touched, including old single-game folders and sound packs.
+4. **No partial-pick risk here:** this path always uses the whole remembered games folder.
+5. **Fallback for Firefox, or if Rose declines folder access:** the folder picker (`webkitdirectory`), the zip
+   and the covers zip, as described below.
+
 ### The converter page
 
 - **New primary control: "Choose your games folder"** (`<input webkitdirectory>`). Dragging a folder onto the drop
@@ -245,7 +271,9 @@ one tool at her games folder, have everything land in a few tidy folders, and br
   - The old-folders notice appears.
   - The mock gains `GetAddOnMetadata` for any `X-` field and an `EditBox` if it lacks them.
 - **Screenshot** of the shelf with homebrew titles and made-up covers, for Rose to look at.
-- **To check by Rose:** Find covers online on her real library, and how many games got covers.
+- **To check by Rose:** Update my games on her real library: covers found, packs written, and WoW lists them.
+- One real check in headless Chromium: the File System Access API and IndexedDB exist on a `file://` page.
+  The folder pickers can't be driven headless, so the write path is tested with a faked directory handle.
 - **To check in real WoW** (the mock can't prove these):
   - A cover shows before its letter has loaded.
   - 40+ `X-FA-G` lines in one TOC are all read.
