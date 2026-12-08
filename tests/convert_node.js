@@ -1,16 +1,23 @@
-// Runs the converter's CORE section (copied verbatim from the HTML) on .nes/.sfc/.smc files -> zip.
+// Runs the converter's CORE (copied verbatim from the HTML) on game files -> a zip of letter packs.
+// usage: node tests/convert_node.js [--single] out.zip <game>[::Title][::cover.tga] ...
+//   --single makes the old one-folder-per-game layout (to test upgrades from it).
 const fs = require('fs');
-const html = fs.readFileSync(__dirname + '/../ForeverArcade ROM Converter.html', 'utf8');
-const core = html.split('// BEGIN CORE')[1].split('\n').slice(1).join('\n').split('// END CORE')[0];
-eval(core + '\nglobalThis.faParse=faParse;globalThis.faGameFiles=faGameFiles;globalThis.faZip=faZip;globalThis.faTitleFromFile=faTitleFromFile;');
-const out = process.argv[2], files = [], used = new Set();
-for (const p of process.argv.slice(3)) {
+const C = require('./node_core.js');
+let args = process.argv.slice(2), single = false;
+if (args[0] === '--single') { single = true; args = args.slice(1); }
+const out = args[0], games = [], used = new Set(), files = [];
+for (const spec of args.slice(1)) {
+  const [p, title, cover] = spec.split('::');
   const bytes = new Uint8Array(fs.readFileSync(p));
-  const info = faParse(bytes);
-  console.log(p.split('/').pop());
+  const info = C.faParse(bytes);
+  const name = p.split('/').pop();
   const shown = Object.assign({}, info); delete shown.data;
-  console.log('   ', JSON.stringify(shown));
-  if (!info.error && info.supported) files.push(...faGameFiles(info.data, faTitleFromFile(p.split('/').pop()), used, info.system));
+  console.log(name, JSON.stringify(shown));
+  if (info.error || !info.supported) continue;
+  const t = title || C.faDisplayTitle(C.faTitleFromFile(name));
+  if (single) files.push(...C.faGameFiles(info.data, t, used, info.system));
+  else games.push({ file: name, title: t, system: info.system, data: info.data, cover: cover ? new Uint8Array(fs.readFileSync(cover)) : undefined });
 }
-fs.writeFileSync(out, faZip(files));
+if (!single) { const r = C.faBuildPacks(games); files.push(...r.files); console.log('packs', JSON.stringify(r.packs), 'skipped', JSON.stringify(r.skipped)); }
+fs.writeFileSync(out, C.faZip(files));
 console.log('zip', out, fs.statSync(out).size);

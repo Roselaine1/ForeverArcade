@@ -17,23 +17,35 @@ def load(pw=1920, ph=1080, ui=1.0, data=None, db=None):
         line = line.strip()
         if line and not line.startswith('#'):
             loader(open(os.path.join(ADDON, line.replace('\\', '/'))).read(), '@' + line)('ForeverArcade', FA)
-    titles = []
-    for tocp in sorted(glob.glob((data or '/nonexistent') + '/*/*.toc')):
-        meta = {}
-        for line in open(tocp, encoding='utf-8'):
-            m = re.match(r'## ([\w-]+): (.*)', line.strip())
-            if m: meta[m.group(1)] = m.group(2)
-        folder = os.path.dirname(tocp)
-        name = os.path.basename(folder)
-        ld = loader(open(os.path.join(folder, 'rom.lua'), encoding='utf-8').read(), '@' + name + '/rom.lua')
-        L.execute('MOCK.addons[#MOCK.addons + 1] = {}')
-        a = L.eval('MOCK.addons[#MOCK.addons]')
-        a.name = name; a.meta = L.table_from(meta); a.load = ld
-        titles.append(meta.get('X-FA-Game'))
+    titles = register_data(L, loader, data)
     if db is not None:
         G.ForeverArcadeDB = L.table_from(db, recursive=True)
     G.MOCK.fire('ADDON_LOADED', 'ForeverArcade')
     return L, G, FA, titles
+
+
+def register_data(L, loader, data):
+    """Adds converter-made addons (letter packs or old single-game folders) under `data` to MOCK.addons.
+    Loading one runs every .lua file its TOC lists, in order. Returns the game titles found."""
+    titles = []
+    chain = L.eval('function(list) return function() for _, f in ipairs(list) do f() end end end')
+    for tocp in sorted(glob.glob((data or '/nonexistent') + '/*/*.toc')):
+        meta, files = {}, []
+        for line in open(tocp, encoding='utf-8'):
+            line = line.strip()
+            m = re.match(r'## ([\w-]+): (.*)', line)
+            if m: meta[m.group(1)] = m.group(2)
+            elif line and not line.startswith('#'): files.append(line)
+        folder = os.path.dirname(tocp)
+        name = os.path.basename(folder)
+        lds = [loader(open(os.path.join(folder, f), encoding='utf-8').read(), '@' + name + '/' + f) for f in files]
+        L.execute('MOCK.addons[#MOCK.addons + 1] = {}')
+        a = L.eval('MOCK.addons[#MOCK.addons]')
+        a.name = name; a.meta = L.table_from(meta); a.load = chain(L.table_from(lds))
+        if 'X-FA-Game' in meta: titles.append(meta['X-FA-Game'])
+        for k in range(1, int(meta.get('X-FA-Count', 0)) + 1):
+            titles.append(meta['X-FA-G%d' % k].split('|', 3)[3])
+    return titles
 
 
 def tick(G, seconds, dt=1 / 60):

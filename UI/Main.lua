@@ -121,23 +121,60 @@ local function rebuildKeys()
 end
 
 -- ---------------------------------------------------------------- game library
+-- Converted games come as letter packs (ForeverArcade_Games_M, ForeverArcade_SNES_M...) whose TOC lists
+-- their games (X-FA-Count, X-FA-G1..n = "id|system|cover|title"), so the list is read without loading
+-- any game data. Single-game folders from before 1.10 still work; one that duplicates a pack game is
+-- returned in `legacy` (it can be deleted).
+local function sortKey(t)
+  local k = t:lower()
+  k = k:gsub("^the%s+", ""):gsub("^an?%s+", "")
+  return k
+end
+local function letterOf(t)
+  local c = sortKey(t):sub(1, 1):upper()
+  if c:match("^%u$") then return c end
+  return "#"
+end
 local function scanGames()
-  local games = {}
+  local games, legacy, seen, singles = {}, {}, {}, {}
   wipe(soundPacks)
+  local function add(g)
+    if not SYS[g.system] then g.system = "NES" end
+    g.sortKey, g.letter = sortKey(g.title), letterOf(g.title)
+    games[#games + 1] = g
+  end
   for i = 1, GetNumAddOns() do
     local name = GetAddOnInfo(i)
     local packFor = name and GetAddOnMetadata(name, "X-FA-Sound")
     if packFor then soundPacks[packFor] = name end
-    local title = name and GetAddOnMetadata(name, "X-FA-Game")
-    if title then
-      local system = (GetAddOnMetadata(name, "X-FA-System") or "NES"):upper()
-      if not SYS[system] then system = "NES" end
-      games[#games + 1] = { addon = name, title = title, id = GetAddOnMetadata(name, "X-FA-Id") or name, system = system }
+    if name and GetAddOnMetadata(name, "X-FA-Pack") then
+      for k = 1, tonumber(GetAddOnMetadata(name, "X-FA-Count")) or 0 do
+        local id, system, cover, title = (GetAddOnMetadata(name, "X-FA-G" .. k) or ""):match("^(%x+)|(%u+)|([01])|(.+)$")
+        if id and not seen[id] then
+          seen[id] = true
+          add({ addon = name, title = title, id = id, system = system,
+                cover = cover == "1" and ("Interface\\AddOns\\" .. name .. "\\Covers\\" .. id) or nil })
+        end
+      end
+    else
+      local title = name and GetAddOnMetadata(name, "X-FA-Game")
+      if title then
+        singles[#singles + 1] = { addon = name, title = title, id = GetAddOnMetadata(name, "X-FA-Id") or name,
+                                  system = (GetAddOnMetadata(name, "X-FA-System") or "NES"):upper() }
+      end
     end
   end
-  table.sort(games, function(a, b) return a.title:lower() < b.title:lower() end)
-  return games
+  for _, g in ipairs(singles) do
+    if seen[g.id] then legacy[#legacy + 1] = g.addon else seen[g.id] = true; add(g) end
+  end
+  table.sort(games, function(a, b)
+    if a.sortKey ~= b.sortKey then return a.sortKey < b.sortKey end
+    return a.title < b.title
+  end)
+  table.sort(legacy)
+  return games, legacy
 end
+FA.ScanGames = scanGames
 
 local function romRecord(game)
   if not IsAddOnLoaded(game.addon) then
@@ -375,6 +412,7 @@ local function startGame(game)
     end)
   end)
 end
+FA.StartGame = startGame
 
 local function refreshLibrary()
   local games = scanGames()
