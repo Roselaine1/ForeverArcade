@@ -24,4 +24,5 @@ UI\ConsoleArt.lua
 UI\Monitor.lua
 UI\Console.lua
 UI\Menu.lua
+UI\Shelf.lua
 UI\Main.lua

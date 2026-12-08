@@ -305,7 +305,7 @@ def arcade(pw=1920, ph=1080, ui=1.0, db=None):
     FA.NewNES = spy_new
     frame = G.ForeverArcadeFrame
     frame.Show(frame)
-    lib = {b._text: b for b in G.MOCK.frames.values() if b._template == 'UIPanelButtonTemplate' and b._text}
+    lib = fa_env.ShelfLib(G)
     return L, G, FA, frame, lib, made
 
 

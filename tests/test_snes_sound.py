@@ -6,6 +6,8 @@
 # usage: python3 tests/test_snes_sound.py <game data addons dir> "<game title>" <seconds> [out.wav]
 import sys, os, re, glob, subprocess, shutil, zipfile, numpy as np
 import soundfile as sf
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fa_env
 from lupa import lua51
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')  # the addon is the repo root
@@ -72,7 +74,7 @@ def make_env(addon_dirs, sv_text=None):
     return L, G, FA, frame
 
 def play(L, G, frame, secs):
-    btns = {f._text: f for f in G.MOCK.frames.values() if f._template == 'UIPanelButtonTemplate' and f._text}
+    btns = fa_env.ShelfLib(G)
     assert TITLE in btns, 'game not in library: %s' % sorted(btns)
     btns[TITLE].Click(btns[TITLE])
     for i in range(int(secs * 60)):

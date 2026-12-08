@@ -12,6 +12,7 @@ FONT_PLAIN = '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf'
 STRATA = ['BACKGROUND', 'LOW', 'MEDIUM', 'HIGH', 'DIALOG', 'FULLSCREEN', 'FULLSCREEN_DIALOG', 'TOOLTIP']
 LAYERS = ['BACKGROUND', 'BORDER', 'ARTWORK', 'OVERLAY', 'HIGHLIGHT']
 _cache = {}
+DATA = None   # folder holding converter-made addons, for their textures (covers)
 
 
 def _load(path):
@@ -19,8 +20,12 @@ def _load(path):
     p = str(path).replace('\\', '/')
     m = re.match(r'(?i)interface/addons/foreverarcade/(.*)', p)
     im = None
-    if m:
+    m2 = re.match(r'(?i)interface/addons/([^/]+)/(.*)', p)
+    if not m and m2 and DATA:                      # converter-made addons (letter packs, covers)
+        m, base = m2, os.path.join(DATA, m2.group(1), m2.group(2))
+    elif m:
         base = os.path.join(ROOT, m.group(1))
+    if m:
         for ext in ('', '.tga', '.png'):
             if os.path.isfile(base + ext):
                 im = Image.open(base + ext).convert('RGBA'); break

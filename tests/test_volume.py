@@ -20,7 +20,7 @@ class Lib:
     # library buttons exist once the TV has been opened
     def __init__(self, G): self.G = G
     def __getitem__(self, title):
-        return {b._text: b for b in self.G.MOCK.frames.values() if b._template == 'UIPanelButtonTemplate' and b._text}[title]
+        return fa_env.ShelfLib(self.G)[title]
 
 
 def cv(G, k): return str(G.MOCK.cvars[k])

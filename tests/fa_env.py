@@ -48,6 +48,49 @@ def register_data(L, loader, data):
     return titles
 
 
+def library_titles(G):
+    """Every game title on the shelf (the shelf only builds the tiles that fit, so this asks the shelf)."""
+    shelf = G.ForeverArcadeFrame.shelf
+    shelf.filter('')
+    out = []
+    n = shelf.count()
+    shelf.jump('#')
+    first = 0
+    while True:
+        for t in shelf.tiles.values():
+            if t._shown and t.game and t.game.title not in out: out.append(t.game.title)
+        before = shelf.first()
+        shelf.scroll(1)
+        if shelf.first() == before: break
+    shelf.scroll(-10 ** 6)
+    return out
+
+
+def pick(G, title):
+    """Clicks the shelf tile of the game with this title (searching for it first, as a player would)."""
+    shelf = G.ForeverArcadeFrame.shelf
+    shelf.filter(title)
+    for t in shelf.tiles.values():
+        if t._shown and t.game and t.game.title == title:
+            shelf.filter('')
+            return t.Click(t)
+    raise AssertionError('game not on the shelf: %s' % title)
+
+
+class ShelfLib:
+    """The shelf as a {title: tile} lookup for tests: looking a game up searches for it and returns its tile."""
+    def __init__(self, G): self.G = G
+    def keys(self): return library_titles(self.G)
+    def __iter__(self): return iter(self.keys())
+    def __contains__(self, title): return title in self.keys()
+    def __getitem__(self, title):
+        shelf = self.G.ForeverArcadeFrame.shelf
+        shelf.filter(title)
+        for t in shelf.tiles.values():
+            if t._shown and t.game and t.game.title == title: return t
+        raise KeyError(title)
+
+
 def tick(G, seconds, dt=1 / 60):
     n = int(round(seconds / dt))
     for _ in range(n):

@@ -16,7 +16,7 @@ def arcade(pw=1920, ph=1080, db=None):
     frame = G.ForeverArcadeFrame
     frame.Show(frame)
     fa_env.tick(G, 0.5, 0.02)
-    lib = {b._text: b for b in G.MOCK.frames.values() if b._template == 'UIPanelButtonTemplate' and b._text}
+    lib = fa_env.ShelfLib(G)
     nes_title = [t for t in titles if 'nes15' in t.lower() or '15' in t][0]
     snes_title = [t for t in titles if t != nes_title][0]
     return L, G, frame, lib, nes_title, snes_title

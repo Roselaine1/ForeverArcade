@@ -230,21 +230,16 @@ local libBg = library:CreateTexture(nil, "BACKGROUND")
 libBg:SetAllPoints(); libBg:SetColorTexture(0, 0, 0, 0.92)
 local libTitle = library:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 libTitle:SetPoint("TOP", 0, -10); libTitle:SetText("Your games")
-local libScroll = CreateFrame("ScrollFrame", nil, library, "UIPanelScrollFrameTemplate")
-libScroll:SetPoint("TOPLEFT", 10, -36); libScroll:SetPoint("BOTTOMRIGHT", -30, 10)
-local libList = CreateFrame("Frame", nil, libScroll)
-libList:SetSize(200, 10)
-libScroll:SetScrollChild(libList)
 local libEmpty = library:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 libEmpty:SetPoint("TOPLEFT", 14, -40); libEmpty:SetPoint("RIGHT", -14, 0)
 libEmpty:SetJustifyH("LEFT")
-libEmpty:SetText("No games installed yet.\n\nOpen \"ForeverArcade ROM Converter.html\" (in the Forever Arcade download), " ..
-  "pick your .nes, .sfc or .smc files, and unzip what it gives you into your Interface\\AddOns folder. " ..
+libEmpty:SetText("No games installed yet.\n\nOpen \"ForeverArcade ROM Converter.html\" (in your AddOns\\ForeverArcade folder) " ..
+  "and click Update my games, or choose your games folder and unzip what it gives you into Interface\\AddOns. " ..
   "Then restart WoW (a /reload isn't enough for new addons).")
-local libButtons = {}
 local function fitLibrary()
   local k = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
   library:SetScale(k)
+  if frame.shelf then frame.shelf.relayout() end
 end
 
 -- what the console's display (or the TV's light) shows
@@ -414,28 +409,14 @@ local function startGame(game)
 end
 FA.StartGame = startGame
 
+local shelf
 local function refreshLibrary()
-  local games = scanGames()
-  for _, b in ipairs(libButtons) do b:Hide() end
-  for i, g in ipairs(games) do
-    local b = libButtons[i]
-    if not b then
-      b = CreateFrame("Button", nil, libList, "UIPanelButtonTemplate")
-      b:SetHeight(22)
-      libButtons[i] = b
-    end
-    b:SetPoint("TOPLEFT", 0, -(i - 1) * 26)
-    b:SetWidth(libScroll:GetWidth() > 0 and libScroll:GetWidth() or 200)
-    b:SetText(g.title)
-    if not b.tag then
-      b.tag = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-      b.tag:SetPoint("RIGHT", -8, 0)
-    end
-    b.tag:SetText(g.system == "SNES" and "SNES" or "")
-    b:SetScript("OnClick", function() startGame(g) end)
-    b:Show()
+  local games, legacy = scanGames()
+  if not shelf then
+    shelf = FA.NewShelf(library, function(g) startGame(g) end)
+    frame.shelf = shelf
   end
-  libList:SetHeight(math.max(10, #games * 26))
+  shelf.setGames(games, legacy)
   libEmpty:SetShown(#games == 0)
   return games
 end

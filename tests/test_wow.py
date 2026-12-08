@@ -16,22 +16,10 @@ for line in toc.splitlines():
     line = line.strip()
     if line and not line.startswith('#'):
         loader(open(os.path.join(ADDON, line.replace('\\', '/'))).read(), '@' + line)('ForeverArcade', FA)
-# register data addons
-games = []
-for tocp in sorted(glob.glob(DATA + '/*/*.toc')):
-    meta = {}
-    for line in open(tocp, encoding='utf-8'):
-        m = re.match(r'## ([\w-]+): (.*)', line.strip())
-        if m: meta[m.group(1)] = m.group(2)
-    folder = os.path.dirname(tocp)
-    name = os.path.basename(folder)
-    src = open(os.path.join(folder, 'rom.lua'), encoding='utf-8').read()
-    ld = loader(src, '@' + name + '/rom.lua')
-    entry = L.eval('function(name, meta, ld) local m = {} for k, v in python.iterex(meta.items()) do m[k] = v end; table.insert(MOCK.addons, {name = name, meta = m, load = function() ld(name, {}) end}) end') if False else None
-    L.execute('MOCK.addons[#MOCK.addons + 1] = {}')
-    a = L.eval('MOCK.addons[#MOCK.addons]')
-    a.name = name; a.meta = L.table_from(meta); a.load = ld
-    games.append(meta.get('X-FA-Game'))
+# register data addons (letter packs or old single-game folders)
+sys.path.insert(0, HERE)
+import fa_env
+games = fa_env.register_data(L, loader, DATA)
 print('data addons:', games)
 G.MOCK.fire('ADDON_LOADED', 'ForeverArcade')
 frame = G.ForeverArcadeFrame
@@ -40,10 +28,11 @@ G.ForeverArcadeDB.effects = False   # cartridge and power effects are tested in 
 frame.Show(frame)  # OnShow -> library
 C = frame.console
 chat = lambda: [m for m in G.MOCK.chat.values()]
-# find library buttons (UIPanelButtonTemplate children of the scroll list, text = game titles)
-btns = {f._text: f for f in G.MOCK.frames.values() if f._template == 'UIPanelButtonTemplate' and f._text}
-print('library buttons:', sorted(k for k in btns if k in games))
-assert all(g in btns for g in games), 'library is missing games'
+# the shelf lists every game
+btns = fa_env.ShelfLib(G)
+shelf_titles = btns.keys()
+print('on the shelf:', sorted(shelf_titles))
+assert sorted(shelf_titles) == sorted(games), 'library is missing games'
 
 R, Gc, B = [np.array([FA.PaletteRGB[k][i] for i in range(64)]) for k in (1, 2, 3)]
 def rebuild():
@@ -96,7 +85,7 @@ FA.NewSNES = wrapped_snes
 
 for title, frames, fast in [('high-hopes', 240, False), ('spritecans', 200, False), ('scroll', 200, True),
                             ('quantum disco brothers by wAMMA', 240, False)]:
-    if title not in btns: print('skip', title); continue
+    if title not in shelf_titles: print('skip', title); continue
     dt, calls = run(title, frames, fast)
     nes = captured['nes']
     fb = nes.ppu.fb
@@ -113,7 +102,7 @@ for title, frames, fast in [('high-hopes', 240, False), ('spritecans', 200, Fals
 L5 = np.arange(32) / 31.0
 snes_titles = [('StarWars', 300, False), ('WaveHDMA', 200, True), ('HiColor575Myst', 150, False), ('hdr test', 90, False)]
 for title, frames, fast in snes_titles:
-    if title not in btns: print('skip', title); continue
+    if title not in shelf_titles: print('skip', title); continue
     tag = [c for c in G.MOCK.frames.values()] # library tags are font strings on the buttons
     dt, calls = run(title, frames, fast)
     sn = captured['snes']
