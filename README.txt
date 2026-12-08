@@ -1,17 +1,38 @@
-FOREVER ARCADE 1.9.0 - an NES and SNES emulator for WoW: Forever
+FOREVER ARCADE 1.10.0 - an NES and SNES emulator for WoW: Forever
 by Rose Laine
 
 INSTALL
 1. Copy the "ForeverArcade" folder into your Forever addons folder, usually:
    C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns
-2. Open "ForeverArcade ROM Converter.html" inside the ForeverArcade folder (double-click;
-   it runs in your browser, offline). Choose your .nes, .sfc or .smc files and click
-   "Download addon zip".
-3. Unzip that download into the same AddOns folder. Each game becomes its own
-   ForeverArcade_<Name> folder.
+2. Keep your games (.nes, .sfc, .smc) in one folder on your PC. Subfolders are fine.
+3. Open "ForeverArcade ROM Converter.html" inside the ForeverArcade folder (double-click;
+   it opens in your browser). In Edge or Chrome, click "Update my games":
+   - the first time, choose your games folder, then your AddOns folder;
+   - the page reads every game, finds missing cover art online (libretro's box-art
+     collection on GitHub; untick "Find missing covers online" to skip that) and writes
+     your games straight into AddOns, one folder per letter (ForeverArcade_Games_M,
+     SNES games in ForeverArcade_SNES_M). Downloaded covers are also saved in a
+     "Forever Arcade covers" folder inside your games folder, so next time they're found
+     without downloading.
+   - after that, it remembers both folders: one click (and allowing access) updates
+     everything whenever you add games.
+   In other browsers: choose your games folder, click "Download addon zip" and unzip it
+   into AddOns, replacing files.
 4. Restart WoW (new addons need a full restart, not /reload).
 5. Type /arcade or click the gear button on the minimap, then pick a game: click the
    cartridge slot on top of the console.
+
+YOUR GAMES SHELF
+Your games show as covers on the TV. Type in the search box to find one, or click a
+letter in the A-Z strip to jump there (# is for titles starting with a number). Games
+without a cover show a cartridge with their name. Your own pictures win over downloaded
+ones: put "Game Name (USA).png" (or .jpg) next to "Game Name (USA).nes", or click a
+cover on the converter page to choose a picture. Titles like "Legend of Zelda, The" are
+shown as "The Legend of Zelda" and sorted under L. Picking a game loads only that
+letter's folder, so big libraries stay light.
+Upgrading from 1.9 or older: the old one-folder-per-game folders (like
+ForeverArcade_MetalGear) still work. Once your games are in letter folders, the shelf
+tells you which old folders can be deleted.
 
 PLAYING
 Click the game screen to give it the keyboard. While it has the keyboard, no key reaches

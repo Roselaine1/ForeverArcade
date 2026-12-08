@@ -95,8 +95,13 @@ PLAYER_REGEN_DISABLED).
     python3 tests/test_nestest.py      # CPU vs nestest.log, all 8991 lines
     python3 tests/blargg.py ../nes-test-roms/instr_test-v5/official_only.nes
     python3 tests/batch.py             # pixel comparison vs the cynes reference emulator
-    node tests/convert_node.js /tmp/g.zip <some .nes/.sfc files> && (unzip to /tmp/fa_addons)
+    node tests/convert_node.js /tmp/g.zip <game>[::Title][::cover.tga] ... && (unzip to /tmp/fa_addons)
+                                       # letter packs; --single first makes old one-folder-per-game addons
     python3 tests/test_wow.py /tmp/fa_addons   # mocked WoW client end to end (NES + SNES)
+    node tests/test_packs_node.js; node tests/test_covers_node.js   # converter CORE: packs, covers, libretro
+    python3 tests/test_packs_wow.py; python3 tests/test_shelf.py     # addon: reading packs, the cover shelf
+    python3 tests/test_converter_page.py [<ForeverArcade.lua>]       # the page: folder, covers, Update my games
+    python3 tests/shots_shelf.py /tmp/shelf.png                      # the shelf, to check by eye
 SNES (public test material only):
     git clone --depth 1 https://github.com/PeterLemon/SNES.git ../snes-tests  # krom's test ROMs + reference PNGs
     python3 tests/test_mock_layout.py; python3 tests/test_art.py   # mock layout, console art
@@ -112,7 +117,7 @@ SNES (public test material only):
     python3 tests/test_snes_sound.py /tmp/fa_snd_games Twinkle 40 /tmp/mix.wav   # converted SPC700 demos
     python3 snestools/spc_dump.py <game.sfc> /tmp/x.spc && ffmpeg -f libgme -sample_rate 32000 -i /tmp/x.spc -t 40 -ac 1 /tmp/ref.wav
     python3 tests/cmp_audio.py /tmp/mix.wav /tmp/ref.wav
-    python3 tests/test_snes_audio_unit.py; python3 tests/test_converter_page.py <rom> <ForeverArcade.lua>
+    python3 tests/test_snes_audio_unit.py
     cd snes && python3 run_diff.py 200                 # recompiler vs single-step, random programs
 Run these from the repo root. Set `NES_TEST_ROMS` if the test ROMs live elsewhere. Only use public
 test ROMs/homebrew in tests, keep them outside the repo, and never commit ROMs, reference PNGs or
@@ -306,6 +311,25 @@ after every frame. Measured in desktop Lua 5.1:
      - scrolled lines copied from row buffers;
      - only changed 8-pixel strips marked dirty (`UI/Screen.lua` draws only those).
   6. Give each technique an off switch and a lockstep equivalence test from the start.
+
+## Game library: letter packs, covers, shelf (1.10.0)
+- The converter writes one LoadOnDemand addon per first letter and system: `ForeverArcade_Games_<L>`,
+  `ForeverArcade_SNES_<L>` (`L` = A-Z or `0`). The TOC lists its games (`X-FA-Pack: 1`, `X-FA-Count`,
+  `X-FA-G<k>: id|system|cover 0/1|title`) and one `<id>.lua` per game in the old `ForeverArcade_ROMS[id]`
+  format; covers are `Covers/<id>.tga` (256x256, 24-bit, top-left origin, picture in the top-left 192x256).
+  Ids are still the CRC32 of the game data, so saves carry over. Old single-game folders still load; one
+  whose id is also in a pack is listed as old on the shelf.
+- `scanGames` (UI/Main.lua) reads only TOC metadata; covers are drawn from their files without loading
+  the pack. `UI/Shelf.lua` builds only the tiles that fit and reuses them when scrolling.
+- Covers: the page matches pictures to game files by name (libretro's `&*/:`<>?\|"` -> `_` rule),
+  then by title without tags. "Find covers online" names each game by its CRC in libretro-database's
+  No-Intro list (NES: with or without the 16-byte header), downloads
+  `libretro-thumbnails/<system repo>/master/Named_Boxarts/<name>.png` from raw.githubusercontent.com
+  (CORS `*`), and falls back to the repo's name list (GitHub API, one request) by title.
+- "Update my games" uses the File System Access API (Edge/Chrome; works on a `file://` page) and keeps
+  the folder handles in IndexedDB. In AddOns it only removes folders matching `FA_PACK_RE`.
+- Still to confirm in the real client: a cover shows before its pack is loaded, and a pack TOC with
+  60+ `X-FA-G` lines is read in full.
 
 ## Ideas / next steps
 - SNES sound: stereo files (pan buckets), PMON. Graphics: offset-per-tile, SA-1/Super FX/DSP-1.
