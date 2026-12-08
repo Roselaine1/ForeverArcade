@@ -236,6 +236,86 @@ function faPackFolder(system, letter) { return (system === 'SNES' ? 'ForeverArca
 const FA_PACK_RE = /^ForeverArcade_(Games|SNES)_([A-Z0])$/;
 function faGameId(data) { return faCrc32(data).toString(16).padStart(8, '0'); }
 
+// ---- cover art: pictures are fitted into a 3:4 area (192x256) of a 256x256 TGA (WoW reads TGA)
+const FA_COVER_BG = [16, 16, 20];
+function faCoverFit(w, h) {
+  const k = Math.min(192 / w, 256 / h);
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+}
+// rgba: the picture already scaled to faCoverFit size, w x h pixels
+function faCoverTga(rgba, w, h) {
+  const out = new Uint8Array(18 + 256 * 256 * 3);
+  out.set([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 24, 0x20]); // 256x256, 24-bit, top-left origin
+  for (let i = 18; i < out.length; i += 3) { out[i] = FA_COVER_BG[2]; out[i + 1] = FA_COVER_BG[1]; out[i + 2] = FA_COVER_BG[0]; }
+  for (let y = 0; y < Math.min(h, 256); y++) for (let x = 0; x < Math.min(w, 256); x++) {
+    const s = (y * w + x) * 4, d = 18 + (y * 256 + x) * 3, a = rgba[s + 3] / 255;
+    out[d] = Math.round(rgba[s + 2] * a + FA_COVER_BG[2] * (1 - a));
+    out[d + 1] = Math.round(rgba[s + 1] * a + FA_COVER_BG[1] * (1 - a));
+    out[d + 2] = Math.round(rgba[s] * a + FA_COVER_BG[0] * (1 - a));
+  }
+  return out;
+}
+const FA_PICTURE_RE = /\.(png|jpe?g|webp|bmp|gif)$/i;
+function faIsPicture(name) { return FA_PICTURE_RE.test(name); }
+function faStripExt(name) { return name.replace(/\.[^./\\]+$/, ''); }
+function faStripTags(name) { return name.replace(/\s*[\(\[][^\)\]]*[\)\]]/g, ''); }
+// libretro replaces &*/:`<>?\|" with _ in picture names; compare names the same way, ignoring case
+function faNameKey(name) { return faStripExt(name).replace(/[&*/:`<>?\\|"]/g, '_').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function faTitleKey(name) { return faSortKey(faDisplayTitle(faStripTags(faStripExt(name)).replace(/_+/g, ' '))).replace(/[^a-z0-9]+/g, ' ').trim(); }
+// the picture for a game file: same name first, else same title with the (tags) removed
+function faMatchCover(gameFile, pictures) {
+  const key = faNameKey(gameFile), tk = faTitleKey(gameFile);
+  let byTitle = null;
+  for (const p of pictures) {
+    if (!faIsPicture(p.name)) continue;
+    if (faNameKey(p.name) === key) return p;
+    if (!byTitle && tk && faTitleKey(p.name) === tk) byTitle = p;
+  }
+  return byTitle;
+}
+
+// ---- libretro: game lists (No-Intro) to name a game by its checksum, and box art named after those names
+const FA_LIBRETRO = {
+  NES: { dat: 'https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/Nintendo%20-%20Nintendo%20Entertainment%20System.dat',
+         repo: 'Nintendo_-_Nintendo_Entertainment_System' },
+  SNES: { dat: 'https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System.dat',
+          repo: 'Nintendo_-_Super_Nintendo_Entertainment_System' },
+};
+// clrmamepro text -> Map(CRC in upper-case hex -> game name)
+function faParseDat(text) {
+  const map = new Map(), re = /game \(\s*name "([^"]*)"[\s\S]*?\)\s*\n\)/g, crcRe = /\bcrc ([0-9A-Fa-f]{8})\b/g;
+  let m;
+  while ((m = re.exec(text))) {
+    let c; crcRe.lastIndex = 0;
+    while ((c = crcRe.exec(m[0]))) if (!map.has(c[1].toUpperCase())) map.set(c[1].toUpperCase(), m[1]);
+  }
+  return map;
+}
+function faCrcHex(bytes) { return faCrc32(bytes).toString(16).toUpperCase().padStart(8, '0'); }
+function faLibretroLookup(dat, data, system) {
+  const whole = dat.get(faCrcHex(data));
+  if (whole) return whole;
+  if (system === 'NES' && data.length > 16) return dat.get(faCrcHex(data.subarray(16))) || null;
+  return null;
+}
+function faThumbEscape(name) { return name.replace(/[&*/:`<>?\\|"]/g, '_'); }
+function faThumbUrl(system, name) {
+  return 'https://raw.githubusercontent.com/libretro-thumbnails/' + FA_LIBRETRO[system].repo + '/master/Named_Boxarts/' +
+    encodeURIComponent(faThumbEscape(name)) + '.png';
+}
+function faTreeUrl(system) { return 'https://api.github.com/repos/libretro-thumbnails/' + FA_LIBRETRO[system].repo + '/git/trees/master'; }
+// names: box-art names without ".png"; picks the one whose title matches, USA first, then World, Europe, any
+function faPickThumb(title, names) {
+  const tk = faTitleKey(title), rank = n => /\(USA/.test(n) ? 0 : /\(World/.test(n) ? 1 : /\(Europe/.test(n) ? 2 : 3;
+  let best = null;
+  for (const n of names) {
+    if (faTitleKey(n) !== tk) continue;
+    if (!best || rank(n) < rank(best) || (rank(n) === rank(best) && n.length < best.length)) best = n;
+  }
+  return best;
+}
+function faTitleFromName(name) { return faDisplayTitle(faStripTags(name).trim()); }
+
 // games: [{file, title, system, data, cover?: Uint8Array (a faCoverTga)}]
 // -> {files: [{path, data}], packs: [{folder, count}], skipped: [{file, reason}]}
 function faBuildPacks(games) {
