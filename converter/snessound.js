@@ -311,6 +311,13 @@ function faRenderNote(key, st, holdCs, baseHoldCs) {
   return out.subarray(0, Math.max(last + 1, 64)); // silent notes still get a (tiny) file
 }
 
+// Sound pack folder: named after the game's own addon, or after its title when the game lives in a
+// letter pack (several games share that addon).
+function faSoundFolder(st, id) {
+  if (st.addon && /^ForeverArcade_(Games|SNES)_/.test(st.addon)) return 'ForeverArcade_' + faSlug(st.title || id) + '_Sound';
+  return (st.addon || ('ForeverArcade_' + id)) + '_Sound';
+}
+
 // Builds every sound pack found in a parsed SavedVariables table (async: yields to the page while
 // it works so progress can be shown).
 // Returns [{ id, title, folder, files: [{ path, data }], notes, rendered, samples }]
@@ -327,7 +334,7 @@ async function faSoundPacks(sv, onProgress) {
     const notes = st.notes || {}, samples = st.samples || {};
     const keys = Object.keys(notes).sort();
     if (!keys.length) continue;
-    const folder = (st.addon || ('ForeverArcade_' + id)) + '_Sound';
+    const folder = faSoundFolder(st, id);
     const files = [], manifest = [];
     // longest first stretch per instrument (sample + envelope), for where continuations start
     const instHold = {};

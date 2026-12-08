@@ -205,6 +205,77 @@ function faZip(files) {
   return out;
 }
 
+// The same zip as faZip, as a list of parts for new Blob(parts): no second full copy in memory.
+function faZipBlobParts(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  let offset = 0;
+  const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+  for (const f of files) {
+    const name = enc.encode(f.path), crc = faCrc32(f.data), size = f.data.length;
+    parts.push(new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21),
+      ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0)]), name, f.data);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21),
+      ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), name);
+    offset += 30 + name.length + size;
+  }
+  let cdSize = 0; for (const c of central) cdSize += c.length;
+  parts.push(...central, new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length & 0xFFFF), ...u16(files.length & 0xFFFF),
+    ...u32(cdSize), ...u32(offset), ...u16(0)]));
+  return parts;
+}
+
+// ---- letter packs: one LoadOnDemand addon per first letter (and system), listing its games in the TOC
+// "Legend of Zelda, The" -> "The Legend of Zelda" (No-Intro file names put the article last)
+function faDisplayTitle(t) {
+  const m = /^(.*\S),\s*(The|A|An)$/i.exec(t.trim());
+  return m ? m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase() + ' ' + m[1] : t.trim();
+}
+function faSortKey(t) { return t.trim().toLowerCase().replace(/^(the|a|an)\s+/, ''); }
+function faLetter(t) { const c = faSortKey(t).charAt(0); return /^[a-zA-Z]$/.test(c) ? c.toUpperCase() : '0'; }
+function faPackFolder(system, letter) { return (system === 'SNES' ? 'ForeverArcade_SNES_' : 'ForeverArcade_Games_') + letter; }
+const FA_PACK_RE = /^ForeverArcade_(Games|SNES)_([A-Z0])$/;
+function faGameId(data) { return faCrc32(data).toString(16).padStart(8, '0'); }
+
+// games: [{file, title, system, data, cover?: Uint8Array (a faCoverTga)}]
+// -> {files: [{path, data}], packs: [{folder, count}], skipped: [{file, reason}]}
+function faBuildPacks(games) {
+  const enc = new TextEncoder(), byId = new Map(), skipped = [], packs = new Map();
+  for (const g of games) {
+    const id = faGameId(g.data);
+    if (byId.has(id)) { skipped.push({ file: g.file, reason: 'same game as ' + byId.get(id).file }); continue; }
+    const title = faCleanTitle(g.title);
+    const e = { file: g.file, id, title, system: g.system || 'NES', data: g.data, cover: g.cover, key: faSortKey(title) };
+    byId.set(id, e);
+    const folder = faPackFolder(e.system, faLetter(title));
+    if (!packs.has(folder)) packs.set(folder, []);
+    packs.get(folder).push(e);
+  }
+  const files = [], list = [];
+  for (const folder of [...packs.keys()].sort()) {
+    const games = packs.get(folder).sort((x, y) => x.key < y.key ? -1 : x.key > y.key ? 1 : (x.id < y.id ? -1 : 1));
+    const toc = ['## Interface: 16001, 16002',
+      '## Title: Forever Arcade: games ' + folder.slice(-1).replace('0', '0-9 and others') + (folder.includes('_SNES_') ? ' (SNES)' : ''),
+      '## Notes: Game data for Forever Arcade, made from your own files.',
+      '## Dependencies: ForeverArcade', '## LoadOnDemand: 1', '## X-FA-Pack: 1', '## X-FA-Count: ' + games.length];
+    games.forEach((e, i) => toc.push('## X-FA-G' + (i + 1) + ': ' + e.id + '|' + e.system + '|' + (e.cover ? 1 : 0) + '|' + e.title));
+    toc.push('');
+    for (const e of games) {
+      toc.push(e.id + '.lua');
+      const parts = ['-- Made by the Forever Arcade ROM Converter from your own game file. Keep it private.',
+        'ForeverArcade_ROMS = ForeverArcade_ROMS or {}',
+        'ForeverArcade_ROMS["' + e.id + '"] = { title = "' + e.title + '", system = "' + e.system + '", size = ' + e.data.length + ', chunks = {'];
+      for (let i = 0; i < e.data.length; i += 4096) parts.push(faLuaString(e.data, i, Math.min(i + 4096, e.data.length)) + ',');
+      parts.push('} }', '');
+      files.push({ path: folder + '/' + e.id + '.lua', data: enc.encode(parts.join('\n')) });
+      if (e.cover) files.push({ path: folder + '/Covers/' + e.id + '.tga', data: e.cover });
+    }
+    toc.push('');
+    files.unshift({ path: folder + '/' + folder + '.toc', data: enc.encode(toc.join('\r\n')) });
+    list.push({ folder, count: games.length });
+  }
+  return { files, packs: list, skipped };
+}
+
 // BEGIN VORBIS (generated from converter/vorbis.js by tools/sync_converter.py)
 // FAVorbis: a small OGG Vorbis encoder for mono audio, written for Forever Arcade's converter page.
 // One block size (256 samples, 50% overlap), floor type 1 with 16 posts (Huffman-coded), residue
@@ -883,6 +954,13 @@ function faRenderNote(key, st, holdCs, baseHoldCs) {
   return out.subarray(0, Math.max(last + 1, 64)); // silent notes still get a (tiny) file
 }
 
+// Sound pack folder: named after the game's own addon, or after its title when the game lives in a
+// letter pack (several games share that addon).
+function faSoundFolder(st, id) {
+  if (st.addon && /^ForeverArcade_(Games|SNES)_/.test(st.addon)) return 'ForeverArcade_' + faSlug(st.title || id) + '_Sound';
+  return (st.addon || ('ForeverArcade_' + id)) + '_Sound';
+}
+
 // Builds every sound pack found in a parsed SavedVariables table (async: yields to the page while
 // it works so progress can be shown).
 // Returns [{ id, title, folder, files: [{ path, data }], notes, rendered, samples }]
@@ -899,7 +977,7 @@ async function faSoundPacks(sv, onProgress) {
     const notes = st.notes || {}, samples = st.samples || {};
     const keys = Object.keys(notes).sort();
     if (!keys.length) continue;
-    const folder = (st.addon || ('ForeverArcade_' + id)) + '_Sound';
+    const folder = faSoundFolder(st, id);
     const files = [], manifest = [];
     // longest first stretch per instrument (sample + envelope), for where continuations start
     const instHold = {};
