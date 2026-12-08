@@ -185,41 +185,25 @@ async def main():
         await pg.set_input_files('#files', os.path.join(games_dir, 'Zip Game.nes'))
         await pg.wait_for_selector('#partial:not([hidden])')
 
-        # 7. Update my games, straight into a (fake) AddOns folder
+        # 7. Update my games: reads the (fake) games folder, finds covers, keeps them, downloads the zip
+        #    (browsers refuse to open folders in Program Files, so "Install games.bat" puts it into AddOns)
         await pg.reload()
         await pg.evaluate(FAKE_FETCH, FAKE_NET)
-        spec = {'games': {k: base64.b64encode(v).decode() for k, v in data.items()},
-                'addons': ['ForeverArcade/ForeverArcade.toc', 'ForeverArcade_Games_Q/ForeverArcade_Games_Q.toc',
-                           'ForeverArcade_GamesX/a.toc', 'ForeverArcade_Games_AB/a.toc', 'ForeverArcade_Moon/x.toc',
-                           'ForeverArcade_Games_M/old.lua', 'ForeverArcade_Moon_Sound/s.lua']}
+        spec = {'games': {k: base64.b64encode(v).decode() for k, v in data.items()}, 'addons': []}
         spec['games']['pictures/Moon Game (USA).jpg'] = base64.b64encode(png((255, 0, 0))).decode()
         await pg.evaluate(FAKE_FS, spec)
-        await pg.click('#update')
-        await pg.wait_for_function('document.querySelector("#status").textContent.includes("Restart WoW")', timeout=60000)
+        async with pg.expect_download(timeout=60000) as d:
+            await pg.click('#update')
+        dl = await d.value
+        await dl.save_as('/tmp/page_update.zip')
+        assert dl.suggested_filename == 'ForeverArcade Games.zip', dl.suggested_filename
+        uz = sorted({n.split('/')[0] for n in zipfile.ZipFile('/tmp/page_update.zip').namelist()})
+        assert uz == ['ForeverArcade_Games_L', 'ForeverArcade_Games_M', 'ForeverArcade_Games_S', 'ForeverArcade_Games_Z'], uz
+        await pg.wait_for_function('document.querySelector("#status").textContent.includes("Install games.bat")', timeout=30000)
         print('update status:', await pg.inner_text('#status'))
-        after = await pg.evaluate('faFake.list()')
-        print('AddOns now:', [a for a in after if not a.endswith('.lua')])
-        assert 'ForeverArcade_Games_Q/ForeverArcade_Games_Q.toc' not in after            # stale letter removed
-        assert 'ForeverArcade_Games_M/old.lua' not in after                              # pack replaced
-        for keep in ('ForeverArcade/ForeverArcade.toc', 'ForeverArcade_GamesX/a.toc', 'ForeverArcade_Games_AB/a.toc',
-                     'ForeverArcade_Moon/x.toc', 'ForeverArcade_Moon_Sound/s.lua'):
-            assert keep in after, keep
-        for f in ('ForeverArcade_Games_L', 'ForeverArcade_Games_M', 'ForeverArcade_Games_S', 'ForeverArcade_Games_Z'):
-            assert f + '/' + f + '.toc' in after, f
         saved = await pg.evaluate('faFake.list(faFake.games)')
         assert 'Forever Arcade covers/sun.png' in saved and 'Forever Arcade covers/The Legend of Moss.png' in saved, saved
-        # the remembered folders: a second update needs no picking
-        assert await pg.evaluate('faTest.remembered()') == ['My NES games', 'AddOns']
-
-        # 8. an AddOns folder without Forever Arcade in it is refused
-        spec['addons'] = ['SomethingElse/x.toc']
-        await pg.reload()
-        await pg.evaluate(FAKE_FETCH, FAKE_NET)
-        await pg.evaluate(FAKE_FS, spec)
-        await pg.click('#update')
-        await pg.wait_for_function('document.querySelector("#status").textContent.includes("ForeverArcade")', timeout=30000)
-        print('wrong folder:', await pg.inner_text('#status'))
-        assert await pg.evaluate('faFake.list()') == ['SomethingElse/x.toc']
+        assert await pg.evaluate('faTest.remembered()') == ['My NES games']
 
         # 9. sound packs, when a SavedVariables file with learned notes is given
         if svfile:

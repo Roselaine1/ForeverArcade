@@ -41,7 +41,7 @@
 
   <section id="quick" hidden>
     <h2 class="first">Update my games</h2>
-    <p class="dim">One click: reads your whole games folder, finds missing covers and writes the letter folders straight into your AddOns folder. The first time, you choose the two folders. After that, the browser just asks you to allow access again.</p>
+    <p class="dim">Reads your whole games folder, finds missing covers and downloads your letter folders as one zip. Then double-click <code>Install games.bat</code> (in your AddOns\ForeverArcade folder) to put them into AddOns, and restart WoW. The page remembers your games folder; after the first time, the browser just asks you to allow access again.</p>
     <p><button id="update">Update my games</button>
        <label class="check"><input type="checkbox" id="online" checked> Find missing covers online</label></p>
     <p class="dim" id="dirs"></p>
@@ -65,7 +65,7 @@
 
   <ol>
     <li>Keep all your games in one folder (subfolders are fine). Put your own cover pictures anywhere in it, named like the game file, for example <code>Metal Gear (USA).png</code> next to <code>Metal Gear (USA).nes</code>. You can also click a cover in the list to choose a picture.</li>
-    <li>Unzip the download into your Forever addons folder, usually <code>C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns</code>, replacing files. Games go in one folder per letter, like <code>ForeverArcade_Games_M</code> (SNES games in <code>ForeverArcade_SNES_M</code>).</li>
+    <li>Double-click <code>Install games.bat</code> in your AddOns\ForeverArcade folder: it puts the newest "ForeverArcade Games.zip" from your Downloads into AddOns (or drag a zip onto it). Or unzip the download into your Forever addons folder yourself, usually <code>C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns</code>, replacing files. Games go in one folder per letter, like <code>ForeverArcade_Games_M</code> (SNES games in <code>ForeverArcade_SNES_M</code>).</li>
     <li><b>Restart WoW</b> (new addons need a full restart, not /reload), open Forever Arcade and pick your game from the shelf.</li>
     <li>Added games? Build again from the whole folder. "Save these covers" gives you the downloaded covers; unzip them into your games folder so next time they're found without downloading.</li>
     <li>Single-game folders from older versions (like <code>ForeverArcade_MetalGear</code>) can be deleted once your games are in letter folders. Forever Arcade lists which ones.</li>
@@ -1341,15 +1341,13 @@ if (typeof document !== 'undefined') {
     });
   }
   async function loadDirs() {
-    if (dirs.games && dirs.addons) return;
+    if (dirs.games) return;
     try { const d = await idb('readonly', s => s.get('dirs')); if (d) dirs = { games: d.games || null, addons: d.addons || null }; } catch (e) {}
   }
   async function saveDirs() { try { await idb('readwrite', s => s.put({ games: dirs.games, addons: dirs.addons }, 'dirs')); } catch (e) {} }
   function showDirs() {
-    $('dirs').textContent = dirs.games || dirs.addons
-      ? 'Games folder: ' + (dirs.games ? dirs.games.name : 'not chosen') + '. AddOns folder: ' + (dirs.addons ? dirs.addons.name : 'not chosen') + '.'
-      : 'You’ll choose your games folder first, then your AddOns folder (..._forever_\\Interface\\AddOns).';
-    if (dirs.games || dirs.addons) { const a = document.createElement('a'); a.textContent = ' Choose different folders'; a.href = '#';
+    $('dirs').textContent = dirs.games ? 'Games folder: ' + dirs.games.name + '.' : 'The first time, you’ll choose your games folder.';
+    if (dirs.games) { const a = document.createElement('a'); a.textContent = ' Choose a different folder'; a.href = '#';
       a.onclick = async e => { e.preventDefault(); dirs = { games: null, addons: null }; await saveDirs(); showDirs(); }; $('dirs').appendChild(a); }
   }
   async function allow(h) {
@@ -1370,34 +1368,28 @@ if (typeof document !== 'undefined') {
     const w = await (await d.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
     await w.write(data); await w.close();
   }
+  // Edge and Chrome refuse to open folders inside Program Files (where AddOns usually is), so the page
+  // only reads the games folder; "Install games.bat" puts the zip into AddOns.
   $('update').onclick = async () => {
     const btn = $('update'); btn.disabled = true;
     try {
       await loadDirs();
       if (!dirs.games) { setStatus('Choose your games folder.'); dirs.games = await window.showDirectoryPicker({ id: 'fa-games', mode: 'readwrite' }); }
-      if (!dirs.addons) { setStatus('Now choose your AddOns folder (..._forever_\\Interface\\AddOns).'); dirs.addons = await window.showDirectoryPicker({ id: 'fa-addons', mode: 'readwrite' }); }
-      if (!(await allow(dirs.games)) || !(await allow(dirs.addons))) { setStatus('The browser didn’t allow access to the folders, so nothing was changed.'); return; }
-      try { await (await dirs.addons.getDirectoryHandle('ForeverArcade')).getFileHandle('ForeverArcade.toc'); }
-      catch (e) {
-        setStatus('"' + dirs.addons.name + '" doesn’t look like your AddOns folder: there’s no ForeverArcade folder in it. Nothing was changed. Click again and choose ..._forever_\\Interface\\AddOns.');
-        dirs.addons = null; await saveDirs(); showDirs(); return;
-      }
+      if (!(await allow(dirs.games))) { setStatus('The browser didn\u2019t allow access to your games folder, so nothing was changed.'); return; }
       await saveDirs(); showDirs();
       setStatus('Reading your games folder...');
       await addEntries(await walkDir(dirs.games, '', []), false);
-      if (!games.some(usable)) { setStatus('No games found in "' + dirs.games.name + '", so nothing was changed.'); return; }
+      if (!games.some(usable)) { setStatus('No games found in "' + dirs.games.name + '".'); return; }
       const covers = $('online').checked ? ' ' + (await findCovers()) : '';
       const r = await buildPacks();
-      setStatus('Writing to AddOns...');
-      const old = [];
-      for await (const [name, h] of dirs.addons.entries()) if (h.kind === 'directory' && FA_PACK_RE.test(name)) old.push(name);
-      for (const name of old) await dirs.addons.removeEntry(name, { recursive: true });
-      let n = 0;
-      for (const f of r.files) { await writeFile(dirs.addons, f.path, f.data); if (++n % 50 === 0) { setStatus('Writing to AddOns: ' + n + ' of ' + r.files.length + ' files...'); await pause(); } }
-      for (const g of games) if (g.pic && g.pic.source === 'online') await writeFile(dirs.games, 'Forever Arcade covers/' + stem(g) + '.png', g.pic.blob);
+      for (const g of games) if (g.pic && g.pic.source === 'online') {
+        try { await writeFile(dirs.games, 'Forever Arcade covers/' + stem(g) + '.png', g.pic.blob); } catch (e) { /* keeping covers is optional */ }
+      }
+      download(faZipBlobParts(r.files), 'ForeverArcade Games.zip');
       const total = r.packs.reduce((k, p) => k + p.count, 0);
       setStatus('Done: ' + total + ' games in ' + r.packs.length + ' letter folders.' + covers +
-        (r.skipped.length ? ' Skipped ' + r.skipped.length + ' duplicate' + (r.skipped.length > 1 ? 's' : '') + '.' : '') + ' Restart WoW to see them.');
+        (r.skipped.length ? ' Skipped ' + r.skipped.length + ' duplicate' + (r.skipped.length > 1 ? 's' : '') + '.' : '') +
+        ' Now double-click "Install games.bat" in your AddOns\\ForeverArcade folder, then restart WoW.');
     } catch (e) {
       setStatus(e && e.name === 'AbortError' ? 'Cancelled; nothing was changed.' : 'Something went wrong: ' + (e && e.message || e));
     } finally { btn.disabled = false; }
@@ -1405,7 +1397,7 @@ if (typeof document !== 'undefined') {
   if (window.showDirectoryPicker) { $('quick').hidden = false; loadDirs().then(showDirs); }
   else $('manualhead').textContent = 'Your games';
   window.faTest = { setFetch(f) { fetchImpl = f; }, setDirs(g, a) { dirs = { games: g, addons: a }; showDirs(); },
-                    remembered() { return [dirs.games && dirs.games.name, dirs.addons && dirs.addons.name]; } };
+                    remembered() { return [dirs.games && dirs.games.name]; } };
   // ---- sound packs
   const svdrop = document.getElementById('svdrop'), svfile = document.getElementById('svfile');
   const svtable = document.getElementById('svtable'), svbody = svtable.querySelector('tbody');

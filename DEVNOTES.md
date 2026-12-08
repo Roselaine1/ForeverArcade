@@ -102,6 +102,7 @@ PLAYER_REGEN_DISABLED).
     python3 tests/test_packs_wow.py; python3 tests/test_shelf.py     # addon: reading packs, the cover shelf
     python3 tests/test_converter_page.py [<ForeverArcade.lua>]       # the page: folder, covers, Update my games
     python3 tests/shots_shelf.py /tmp/shelf.png                      # the shelf, to check by eye
+    python3 tests/test_install_bat.py                                # Install games.bat, static checks
 SNES (public test material only):
     git clone --depth 1 https://github.com/PeterLemon/SNES.git ../snes-tests  # krom's test ROMs + reference PNGs
     python3 tests/test_mock_layout.py; python3 tests/test_art.py   # mock layout, console art
@@ -326,8 +327,12 @@ after every frame. Measured in desktop Lua 5.1:
   No-Intro list (NES: with or without the 16-byte header), downloads
   `libretro-thumbnails/<system repo>/master/Named_Boxarts/<name>.png` from raw.githubusercontent.com
   (CORS `*`), and falls back to the repo's name list (GitHub API, one request) by title.
-- "Update my games" uses the File System Access API (Edge/Chrome; works on a `file://` page) and keeps
-  the folder handles in IndexedDB. In AddOns it only removes folders matching `FA_PACK_RE`.
+- "Update my games" uses the File System Access API (Edge/Chrome; works on a `file://` page) to read
+  the games folder (handle kept in IndexedDB) and save downloaded covers there. It can't write AddOns:
+  browsers refuse folders under Program Files ("contains system files"). So it downloads the zip and
+  `Install games.bat` (plain CMD, CRLF, run by double-click only) checks with `tar -tf` that the zip
+  holds only letter folders, removes `ForeverArcade_Games_?` / `ForeverArcade_SNES_?` and `tar -xf`s it.
+  `tests/test_install_bat.py` checks it statically; it can only really run on Windows.
 - Still to confirm in the real client: a cover shows before its pack is loaded, and a pack TOC with
   60+ `X-FA-G` lines is read in full.
 

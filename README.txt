@@ -1,4 +1,4 @@
-FOREVER ARCADE 1.10.0 - an NES and SNES emulator for WoW: Forever
+FOREVER ARCADE 1.10.1 - an NES and SNES emulator for WoW: Forever
 by Rose Laine
 
 INSTALL
@@ -7,17 +7,17 @@ INSTALL
 2. Keep your games (.nes, .sfc, .smc) in one folder on your PC. Subfolders are fine.
 3. Open "ForeverArcade ROM Converter.html" inside the ForeverArcade folder (double-click;
    it opens in your browser). In Edge or Chrome, click "Update my games":
-   - the first time, choose your games folder, then your AddOns folder;
+   - the first time, choose your games folder (the page remembers it);
    - the page reads every game, finds missing cover art online (libretro's box-art
-     collection on GitHub; untick "Find missing covers online" to skip that) and writes
-     your games straight into AddOns, one folder per letter (ForeverArcade_Games_M,
-     SNES games in ForeverArcade_SNES_M). Downloaded covers are also saved in a
-     "Forever Arcade covers" folder inside your games folder, so next time they're found
-     without downloading.
-   - after that, it remembers both folders: one click (and allowing access) updates
-     everything whenever you add games.
-   In other browsers: choose your games folder, click "Download addon zip" and unzip it
-   into AddOns, replacing files.
+     collection on GitHub; untick "Find missing covers online" to skip that) and downloads
+     "ForeverArcade Games.zip": one folder per letter (ForeverArcade_Games_M, SNES games in
+     ForeverArcade_SNES_M). Downloaded covers are also saved in a "Forever Arcade covers"
+     folder inside your games folder, so next time they're found without downloading.
+   Then double-click "Install games.bat" in your AddOns\ForeverArcade folder. It puts the
+   newest "ForeverArcade Games.zip" from your Downloads into AddOns, replacing only the
+   letter folders. (Browsers aren't allowed to write into Program Files themselves.)
+   You can also drag a zip onto Install games.bat, or unzip it into AddOns by hand.
+   In other browsers: choose your games folder, click "Download addon zip", then the same.
 4. Restart WoW (new addons need a full restart, not /reload).
 5. Type /arcade or click the gear button on the minimap, then pick a game: click the
    cartridge slot on top of the console.
