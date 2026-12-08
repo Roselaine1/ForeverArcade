@@ -23,31 +23,54 @@
   ol { color:var(--dim); padding-left:20px; } ol b { color:var(--text); }
   code { background:var(--panel); padding:1px 5px; border-radius:4px; }
   .note { color:var(--dim); font-size:13px; margin-top:28px; }
-  h2 { font-size:18px; margin:48px 0 4px; }
+  h2 { font-size:18px; margin:48px 0 4px; } h2.first { margin-top:8px; }
+  .dim { color:var(--dim); margin:4px 0 12px; } .warn { color:var(--bad); } .status { color:var(--dim); min-height:1.5em; }
+  label.pick { display:inline-block; background:var(--accent); color:#0b1a24; border-radius:6px; padding:10px 18px; font:600 15px system-ui, sans-serif; cursor:pointer; margin-right:8px; }
+  label.pick strong { color:inherit; } label.pick.light, button.light { background:var(--panel); color:var(--text); border:1px solid var(--line); }
+  label.check { color:var(--dim); margin-left:12px; cursor:pointer; }
+  #quick { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:4px 20px 8px; }
+  td.cover img { height:56px; width:42px; object-fit:contain; background:#101014; border-radius:3px; vertical-align:middle; margin-right:8px; cursor:pointer; }
+  td.cover span { font-size:13px; } td.cover a { font-size:12px; color:var(--accent); cursor:pointer; margin-left:6px; }
+  td.cover .found { color:var(--ok); } td.cover .miss { color:var(--dim); } td.cover .err { color:var(--bad); }
 </style>
 </head>
 <body>
 <main>
   <h1>Forever Arcade ROM Converter</h1>
-  <p class="lead">Turns your own NES and SNES game files (.nes, .sfc, .smc) into addons Forever Arcade can play. Everything happens on this computer; nothing is uploaded.</p>
+  <p class="lead">Turns your own NES and SNES game files (.nes, .sfc, .smc) into Forever Arcade's letter folders, with cover art. Your games never leave this computer. The page only goes online if you ask it to find covers, and then only to download pictures and game lists from libretro's collection on GitHub.</p>
 
-  <label class="drop" id="drop">
-    <input type="file" id="files" accept=".nes,.sfc,.smc,.swc,.fig" multiple hidden>
-    <strong>Choose game files</strong> (.nes, .sfc, .smc) or drop them here
-  </label>
+  <section id="quick" hidden>
+    <h2 class="first">Update my games</h2>
+    <p class="dim">One click: reads your whole games folder, finds missing covers and writes the letter folders straight into your AddOns folder. The first time, you choose the two folders. After that, the browser just asks you to allow access again.</p>
+    <p><button id="update">Update my games</button>
+       <label class="check"><input type="checkbox" id="online" checked> Find missing covers online</label></p>
+    <p class="dim" id="dirs"></p>
+  </section>
+
+  <h2 id="manualhead">Or do it step by step</h2>
+  <p class="dim">Choose your games folder (every subfolder is searched), check the list, then download a zip to unzip into AddOns.</p>
+  <p><label class="pick"><input type="file" id="folder" webkitdirectory hidden><strong>Choose your games folder</strong></label>
+     <label class="pick light"><input type="file" id="files" accept=".nes,.sfc,.smc,.swc,.fig,.png,.jpg,.jpeg,.webp,.bmp,.gif" multiple hidden>or pick single files</label></p>
+  <label class="drop" id="drop"><strong>Or drop your games folder here</strong></label>
+  <p class="warn" id="partial" hidden>You picked single files. Each letter folder is rebuilt from what you choose, so games missing from this pick will drop off your list in WoW. Choose your whole games folder instead.</p>
 
   <table id="table" hidden>
-    <thead><tr><th>Name in the game list</th><th>Cartridge</th><th>Size</th></tr></thead>
+    <thead><tr><th>Name in the game list</th><th>Cover</th><th>Cartridge</th><th>Size</th></tr></thead>
     <tbody></tbody>
   </table>
-  <p><button id="go" disabled>Download addon zip</button></p>
+  <p><button id="covers" disabled>Find covers online</button> <button id="go" disabled>Download addon zip</button>
+     <button id="savecovers" class="light" disabled>Save these covers</button></p>
+  <p id="status" class="status"></p>
+  <input type="file" id="onepic" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif" hidden>
 
   <ol>
-    <li>Unzip the download into your Forever addons folder, usually <code>C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns</code>. Each game becomes its own <code>ForeverArcade_…</code> folder next to <code>ForeverArcade</code>.</li>
-    <li><b>Restart WoW</b> (new addons need a full restart, not /reload).</li>
-    <li>Type <code>/arcade</code> or click the minimap button, then pick your game.</li>
+    <li>Keep all your games in one folder (subfolders are fine). Put your own cover pictures anywhere in it, named like the game file, for example <code>Metal Gear (USA).png</code> next to <code>Metal Gear (USA).nes</code>. You can also click a cover in the list to choose a picture.</li>
+    <li>Unzip the download into your Forever addons folder, usually <code>C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns</code>, replacing files. Games go in one folder per letter, like <code>ForeverArcade_Games_M</code> (SNES games in <code>ForeverArcade_SNES_M</code>).</li>
+    <li><b>Restart WoW</b> (new addons need a full restart, not /reload), open Forever Arcade and pick your game from the shelf.</li>
+    <li>Added games? Build again from the whole folder. "Save these covers" gives you the downloaded covers; unzip them into your games folder so next time they're found without downloading.</li>
+    <li>Single-game folders from older versions (like <code>ForeverArcade_MetalGear</code>) can be deleted once your games are in letter folders. Forever Arcade lists which ones.</li>
   </ol>
-  <p class="note">Cartridges with extra chips (Super FX, SA-1, DSP-1 and others) aren't supported yet; the list above says which. The zip contains data from the files you chose, so keep it to yourself rather than posting it alongside the addon.</p>
+  <p class="note">Cartridges with extra chips (Super FX, SA-1, DSP-1 and others) aren't supported yet; the list above says which. The zip contains data from your own files, so keep it to yourself rather than posting it alongside the addon.</p>
 
   <h2>Sound packs for SNES games</h2>
   <p class="lead">WoW can only play sound files that are already on disk, so SNES games learn their music while you play: every note the console's sound chip plays is written to Forever Arcade's saved settings. This turns those notes into a sound pack addon.</p>
@@ -1118,36 +1141,271 @@ async function faSoundPacks(sv, onProgress) {
 // END CORE
 
 if (typeof document !== 'undefined') {
-  const games = [];
-  const drop = document.getElementById('drop'), input = document.getElementById('files');
-  const table = document.getElementById('table'), body = table.querySelector('tbody'), go = document.getElementById('go');
+  const $ = id => document.getElementById(id);
+  const ROM_RE = /\.(nes|sfc|smc|swc|fig)$/i;
+  const table = $('table'), body = table.querySelector('tbody'), statusEl = $('status');
+  let games = [], pictures = [], fetchImpl = (...a) => fetch(...a), dirs = { games: null, addons: null };
+  const setStatus = t => { statusEl.textContent = t; };
+  const baseName = p => p.split('/').pop();
+  const usable = g => !g.info.error && g.info.supported && !g.dupOf;
+  const pause = () => new Promise(r => setTimeout(r, 0));
+
+  // ---- the list
+  function coverCell(g, td) {
+    td.className = 'cover';
+    if (!usable(g)) return;
+    if (g.pic) {
+      const img = document.createElement('img');
+      img.src = g.pic.url || (g.pic.url = URL.createObjectURL(g.pic.blob));
+      img.title = 'Click to choose a different picture'; img.onclick = () => choosePicture(g);
+      td.appendChild(img);
+    }
+    const sp = document.createElement('span');
+    const st = g.pic ? (g.pic.source === 'yours' ? 'your picture' : 'found online') : (g.coverStatus || 'no picture yet');
+    sp.textContent = st; sp.className = g.pic ? 'found' : (g.coverStatus === "couldn't download" ? 'err' : 'miss');
+    td.appendChild(sp);
+    const a = document.createElement('a'); a.textContent = g.pic ? 'change' : 'choose'; a.onclick = () => choosePicture(g);
+    td.appendChild(a);
+  }
   function render() {
     body.innerHTML = '';
     for (const g of games) {
       const tr = document.createElement('tr');
       const td1 = document.createElement('td');
-      if (g.info.error) td1.textContent = g.file;
-      else { const inp = document.createElement('input'); inp.value = g.title; inp.oninput = () => g.title = inp.value; td1.appendChild(inp); }
-      const td2 = document.createElement('td');
-      if (g.info.error) { td2.textContent = g.info.error; td2.className = 'bad'; }
-      else { td2.textContent = g.info.mapperName + (g.info.supported ? '' : ' - not supported yet'); td2.className = g.info.supported ? 'ok' : 'bad'; }
-      const td3 = document.createElement('td'); td3.textContent = Math.round(g.bytes.length / 1024) + ' KB';
-      tr.append(td1, td2, td3); body.appendChild(tr);
+      if (!usable(g)) td1.textContent = g.file;
+      else { const inp = document.createElement('input'); inp.value = g.title; inp.oninput = () => { g.title = inp.value; g.edited = true; }; td1.appendChild(inp); }
+      const td2 = document.createElement('td'); coverCell(g, td2);
+      const td3 = document.createElement('td');
+      if (g.info.error) { td3.textContent = g.info.error; td3.className = 'bad'; }
+      else if (g.dupOf) { td3.textContent = 'same game as ' + g.dupOf + ' (skipped)'; td3.className = 'bad'; }
+      else { td3.textContent = g.info.mapperName + (g.info.supported ? '' : ' - not supported yet'); td3.className = g.info.supported ? 'ok' : 'bad'; }
+      const td4 = document.createElement('td'); td4.textContent = Math.round(g.bytes.length / 1024) + ' KB';
+      tr.append(td1, td2, td3, td4); body.appendChild(tr);
     }
     table.hidden = games.length === 0;
-    go.disabled = !games.some(g => !g.info.error && g.info.supported);
+    $('go').disabled = $('covers').disabled = !games.some(usable);
+    $('savecovers').disabled = !games.some(g => g.pic && g.pic.source === 'online');
   }
-  async function add(fileList) {
-    for (const f of fileList) {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      games.push({ file: f.name, bytes, info: faParse(bytes), title: faTitleFromFile(f.name) });
+  let picTarget = null;
+  function choosePicture(g) { picTarget = g; $('onepic').value = ''; $('onepic').click(); }
+  $('onepic').onchange = () => {
+    const f = $('onepic').files[0];
+    if (f && picTarget) { picTarget.pic = { blob: f, source: 'yours' }; picTarget.tga = null; render(); }
+  };
+
+  // entries: [{path, file}] -> the list (games and pictures). partial: single files were picked.
+  async function addEntries(entries, partial) {
+    games = []; pictures = [];
+    for (const e of entries) if (faIsPicture(e.path)) pictures.push({ name: baseName(e.path), file: e.file });
+    const seen = new Map();
+    entries = entries.filter(e => ROM_RE.test(e.path)).sort((a, b) => a.path < b.path ? -1 : 1);
+    let i = 0;
+    for (const e of entries) {
+      if (++i % 25 === 0) { setStatus('Reading game ' + i + ' of ' + entries.length + '...'); await pause(); }
+      const bytes = new Uint8Array(await e.file.arrayBuffer()), info = faParse(bytes);
+      const g = { file: e.path, name: baseName(e.path), bytes, info, title: faDisplayTitle(faTitleFromFile(baseName(e.path))) };
+      if (!info.error) {
+        g.id = faGameId(info.data);
+        if (seen.has(g.id)) g.dupOf = seen.get(g.id); else seen.set(g.id, g.file);
+        const p = faMatchCover(g.name, pictures);
+        if (p) g.pic = { blob: p.file, source: 'yours' };
+      }
+      games.push(g);
     }
+    // duplicates listed after the game they copy (stable order otherwise)
+    $('partial').hidden = !partial;
+    setStatus(games.length ? games.filter(usable).length + ' games ready.' : 'No game files (.nes, .sfc, .smc) found there.');
     render();
   }
-  input.onchange = () => add(input.files);
+  $('folder').onchange = () => addEntries([...$('folder').files].map(f => ({ path: (f.webkitRelativePath || f.name).split('/').slice(1).join('/') || f.name, file: f })), false);
+  $('files').onchange = () => addEntries([...$('files').files].map(f => ({ path: f.name, file: f })), true);
+  const drop = $('drop');
   drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); };
+  drop.ondrop = async e => {
+    e.preventDefault(); drop.classList.remove('over');
+    const items = [...e.dataTransfer.items].map(it => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+    const out = []; let folder = false;
+    async function walk(entry, pre) {
+      if (entry.isFile) { out.push({ path: pre + entry.name, file: await new Promise((res, rej) => entry.file(res, rej)) }); return; }
+      folder = true;
+      const r = entry.createReader();
+      for (;;) { const batch = await new Promise((res, rej) => r.readEntries(res, rej)); if (!batch.length) break;
+        for (const c of batch) await walk(c, pre + (pre || items.length > 1 ? entry.name + '/' : '')); }
+    }
+    for (const it of items) await walk(it, '');
+    addEntries(out, !folder);
+  };
+
+  // ---- covers online (libretro)
+  async function getThumb(system, name) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetchImpl(faThumbUrl(system, name));
+        if (r.status === 404) return 'missing';
+        if (r.ok) return await r.blob();
+      } catch (e) { /* network trouble: try once more */ }
+    }
+    return 'error';
+  }
+  async function findCovers() {
+    const need = games.filter(g => usable(g) && !(g.pic && g.pic.source === 'yours'));
+    const dats = {}, trees = {};
+    async function treeNames(system) {
+      if (!trees[system]) trees[system] = (async () => {
+        try {
+          const top = await (await fetchImpl(faTreeUrl(system))).json();
+          const sub = (top.tree || []).find(t => t.path === 'Named_Boxarts');
+          if (!sub) return [];
+          const list = await (await fetchImpl(sub.url)).json();
+          return (list.tree || []).filter(t => /\.png$/i.test(t.path)).map(t => t.path.slice(0, -4));
+        } catch (e) { return []; }
+      })();
+      return trees[system];
+    }
+    for (const system of new Set(need.map(g => g.info.system))) {
+      setStatus('Downloading the ' + system + ' game list from libretro...');
+      try { const r = await fetchImpl(FA_LIBRETRO[system].dat); dats[system] = r.ok ? faParseDat(await r.text()) : new Map(); }
+      catch (e) { dats[system] = new Map(); }
+    }
+    let done = 0, found = 0, missing = 0, failed = 0;
+    const queue = need.slice();
+    async function worker() {
+      for (let g; (g = queue.shift());) {
+        const system = g.info.system;
+        const name = faLibretroLookup(dats[system], g.info.data, system);
+        if (name && !g.edited) g.title = faTitleFromName(name);
+        let res = name ? await getThumb(system, name) : 'missing';
+        if (res === 'missing') {
+          const pick = faPickThumb(name ? faTitleFromName(name) : g.title, await treeNames(system));
+          if (pick && pick !== name) res = await getThumb(system, pick);
+        }
+        if (res instanceof Blob) { g.pic = { blob: res, source: 'online' }; g.tga = null; found++; }
+        else { g.coverStatus = res === 'error' ? "couldn't download" : 'no cover found'; if (res === 'error') failed++; else missing++; }
+        setStatus('Finding covers: ' + (++done) + ' of ' + need.length + '...');
+      }
+    }
+    await Promise.all([1, 2, 3, 4, 5, 6].map(worker));
+    const summary = 'Covers: ' + found + ' found online, ' + missing + ' not found' + (failed ? ', ' + failed + " couldn't download (try again later)" : '') + '.';
+    setStatus(summary);
+    render();
+    return summary;
+  }
+  $('covers').onclick = async () => { $('covers').disabled = true; await findCovers(); $('covers').disabled = false; };
+
+  // ---- building
+  async function toTga(blob) {
+    const bmp = await createImageBitmap(blob), fit = faCoverFit(bmp.width, bmp.height);
+    const c = document.createElement('canvas'); c.width = fit.w; c.height = fit.h;
+    const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bmp, 0, 0, fit.w, fit.h);
+    return faCoverTga(ctx.getImageData(0, 0, fit.w, fit.h).data, fit.w, fit.h);
+  }
+  async function buildPacks() {
+    const list = [];
+    let i = 0;
+    for (const g of games) {
+      if (!usable(g)) continue;
+      if (g.pic && !g.tga) { try { g.tga = await toTga(g.pic.blob); } catch (e) { g.pic = null; g.coverStatus = "picture couldn't be read"; } }
+      list.push({ file: g.file, title: g.title, system: g.info.system, data: g.info.data, cover: g.pic ? g.tga : undefined });
+      if (++i % 20 === 0) { setStatus('Building: ' + i + ' games...'); await pause(); }
+    }
+    return faBuildPacks(list);
+  }
+  function download(parts, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(parts, { type: 'application/zip' })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  const stem = g => faStripExt(g.name);
+  $('go').onclick = async () => {
+    const r = await buildPacks();
+    download(faZipBlobParts(r.files), 'ForeverArcade Games.zip');
+    setStatus(r.packs.reduce((n, p) => n + p.count, 0) + ' games in ' + r.packs.length + ' letter folders. Unzip into AddOns, replacing files, then restart WoW.');
+  };
+  $('savecovers').onclick = async () => {
+    const files = [];
+    for (const g of games) if (g.pic && g.pic.source === 'online')
+      files.push({ path: 'Forever Arcade covers/' + stem(g) + '.png', data: new Uint8Array(await g.pic.blob.arrayBuffer()) });
+    download(faZipBlobParts(files), 'ForeverArcade Covers.zip');
+  };
+
+  // ---- Update my games: straight into AddOns (File System Access API: Edge, Chrome)
+  const DB = 'forever-arcade-converter';
+  function idb(mode, fn) {
+    return new Promise((res, rej) => {
+      const q = indexedDB.open(DB, 1);
+      q.onupgradeneeded = () => q.result.createObjectStore('dirs');
+      q.onerror = () => rej(q.error);
+      q.onsuccess = () => { const tx = q.result.transaction('dirs', mode), r = fn(tx.objectStore('dirs'));
+        tx.oncomplete = () => { q.result.close(); res(r && r.result); }; tx.onerror = () => rej(tx.error); };
+    });
+  }
+  async function loadDirs() {
+    if (dirs.games && dirs.addons) return;
+    try { const d = await idb('readonly', s => s.get('dirs')); if (d) dirs = { games: d.games || null, addons: d.addons || null }; } catch (e) {}
+  }
+  async function saveDirs() { try { await idb('readwrite', s => s.put({ games: dirs.games, addons: dirs.addons }, 'dirs')); } catch (e) {} }
+  function showDirs() {
+    $('dirs').textContent = dirs.games || dirs.addons
+      ? 'Games folder: ' + (dirs.games ? dirs.games.name : 'not chosen') + '. AddOns folder: ' + (dirs.addons ? dirs.addons.name : 'not chosen') + '.'
+      : 'You’ll choose your games folder first, then your AddOns folder (..._forever_\\Interface\\AddOns).';
+    if (dirs.games || dirs.addons) { const a = document.createElement('a'); a.textContent = ' Choose different folders'; a.href = '#';
+      a.onclick = async e => { e.preventDefault(); dirs = { games: null, addons: null }; await saveDirs(); showDirs(); }; $('dirs').appendChild(a); }
+  }
+  async function allow(h) {
+    if ((await h.queryPermission({ mode: 'readwrite' })) === 'granted') return true;
+    return (await h.requestPermission({ mode: 'readwrite' })) === 'granted';
+  }
+  async function walkDir(dir, pre, out) {
+    for await (const [name, h] of dir.entries()) {
+      if (name.startsWith('.')) continue;
+      if (h.kind === 'directory') await walkDir(h, pre + name + '/', out);
+      else if (ROM_RE.test(name) || faIsPicture(name)) out.push({ path: pre + name, file: await h.getFile() });
+    }
+    return out;
+  }
+  async function writeFile(root, path, data) {
+    const parts = path.split('/'); let d = root;
+    for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
+    const w = await (await d.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+    await w.write(data); await w.close();
+  }
+  $('update').onclick = async () => {
+    const btn = $('update'); btn.disabled = true;
+    try {
+      await loadDirs();
+      if (!dirs.games) { setStatus('Choose your games folder.'); dirs.games = await window.showDirectoryPicker({ id: 'fa-games', mode: 'readwrite' }); }
+      if (!dirs.addons) { setStatus('Now choose your AddOns folder (..._forever_\\Interface\\AddOns).'); dirs.addons = await window.showDirectoryPicker({ id: 'fa-addons', mode: 'readwrite' }); }
+      if (!(await allow(dirs.games)) || !(await allow(dirs.addons))) { setStatus('The browser didn’t allow access to the folders, so nothing was changed.'); return; }
+      try { await (await dirs.addons.getDirectoryHandle('ForeverArcade')).getFileHandle('ForeverArcade.toc'); }
+      catch (e) {
+        setStatus('"' + dirs.addons.name + '" doesn’t look like your AddOns folder: there’s no ForeverArcade folder in it. Nothing was changed. Click again and choose ..._forever_\\Interface\\AddOns.');
+        dirs.addons = null; await saveDirs(); showDirs(); return;
+      }
+      await saveDirs(); showDirs();
+      setStatus('Reading your games folder...');
+      await addEntries(await walkDir(dirs.games, '', []), false);
+      if (!games.some(usable)) { setStatus('No games found in "' + dirs.games.name + '", so nothing was changed.'); return; }
+      const covers = $('online').checked ? ' ' + (await findCovers()) : '';
+      const r = await buildPacks();
+      setStatus('Writing to AddOns...');
+      const old = [];
+      for await (const [name, h] of dirs.addons.entries()) if (h.kind === 'directory' && FA_PACK_RE.test(name)) old.push(name);
+      for (const name of old) await dirs.addons.removeEntry(name, { recursive: true });
+      let n = 0;
+      for (const f of r.files) { await writeFile(dirs.addons, f.path, f.data); if (++n % 50 === 0) { setStatus('Writing to AddOns: ' + n + ' of ' + r.files.length + ' files...'); await pause(); } }
+      for (const g of games) if (g.pic && g.pic.source === 'online') await writeFile(dirs.games, 'Forever Arcade covers/' + stem(g) + '.png', g.pic.blob);
+      const total = r.packs.reduce((k, p) => k + p.count, 0);
+      setStatus('Done: ' + total + ' games in ' + r.packs.length + ' letter folders.' + covers +
+        (r.skipped.length ? ' Skipped ' + r.skipped.length + ' duplicate' + (r.skipped.length > 1 ? 's' : '') + '.' : '') + ' Restart WoW to see them.');
+    } catch (e) {
+      setStatus(e && e.name === 'AbortError' ? 'Cancelled; nothing was changed.' : 'Something went wrong: ' + (e && e.message || e));
+    } finally { btn.disabled = false; }
+  };
+  if (window.showDirectoryPicker) { $('quick').hidden = false; loadDirs().then(showDirs); }
+  else $('manualhead').textContent = 'Your games';
+  window.faTest = { setFetch(f) { fetchImpl = f; }, setDirs(g, a) { dirs = { games: g, addons: a }; showDirs(); },
+                    remembered() { return [dirs.games && dirs.games.name, dirs.addons && dirs.addons.name]; } };
   // ---- sound packs
   const svdrop = document.getElementById('svdrop'), svfile = document.getElementById('svfile');
   const svtable = document.getElementById('svtable'), svbody = svtable.querySelector('tbody');
@@ -1189,14 +1447,6 @@ if (typeof document !== 'undefined') {
     svgo.disabled = false;
   };
 
-  go.onclick = () => {
-    const used = new Set(), files = [];
-    for (const g of games) if (!g.info.error && g.info.supported) files.push(...faGameFiles(g.info.data, g.title, used, g.info.system));
-    const blob = new Blob([faZip(files)], { type: 'application/zip' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'ForeverArcade Games.zip';
-    document.body.appendChild(a); a.click(); a.remove();
-  };
 }
 </script>
 </body>
