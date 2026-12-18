@@ -595,11 +595,11 @@ function FA.NewPPU(mapper)
         if latch then local tt = (a % 4096 - a % 16) / 16; if tt == 0xFD or tt == 0xFE then latch(a + 8) end end
         local palSel = 4 + at % 4
         local key = ci * 8 + palSel
-        local row = ROWS[key]
-        if not row then row = makeRow(ci, 16 + (at % 4) * 4); ROWS[key] = row end
+        local pixels = ROWS[key]
+        if not pixels then pixels = makeRow(ci, 16 + (at % 4) * 4); ROWS[key] = pixels end
         local pri = (at % 64 >= 32) and 1 or 0
         for k = 0, 7 do
-          local p = row[flipH and (7 - k) or k]
+          local p = pixels[flipH and (7 - k) or k]
           local px = sx + k
           if p ~= 0 and px < 256 and not (clipSp and px < 8) then
             spLine[px] = p

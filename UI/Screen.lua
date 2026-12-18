@@ -158,7 +158,6 @@ function FA.NewScreen(parent)
     placeAll()
     if ppu then ppu.invalidate() end
   end
-  function scr.isFast() return fast end
 
   -- kind "NES" (240 lines, palette indices) or "SNES" (224 or 239 lines, 15-bit colour).
   -- 224-line pictures are centred in the 240-line area.

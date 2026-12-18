@@ -483,36 +483,6 @@ local function bxor16(a, b)
   local al, bl = a % 256, b % 256
   return XOR[(a - al) / 256 * 256 + (b - bl) / 256] * 256 + XOR[al * 256 + bl]
 end
--- BCD add/subtract (65816 behaviour), digit by digit; returns result, carry, overflow
-local function decAdd(a, b, c, digits, sub)
-  if sub then b = 16 ^ digits - 1 - b end
-  local r = 0
-  local res = 0
-  local carry = c
-  local top = 16 ^ digits
-  local unit = 1
-  local vflag = 0
-  for d = 1, digits do
-    local ad = floor(a / unit) % 16 * unit
-    local bd = floor(b / unit) % 16 * unit
-    local lowmask = unit -- everything below this digit is in `res` (kept as running value)
-    res = ad + bd + carry * unit + res % unit
-    if sub then
-      if res < 10 * unit then res = res - 6 * unit end
-    else
-      if res > 9 * unit + (unit - 1) then res = res + 6 * unit end
-    end
-    if d == digits then
-      local half = top / 2
-      local ab, bb, rb = floor(a / half) % 2, floor(b / half) % 2, floor(res / half) % 2
-      vflag = (ab == bb and ab ~= rb) and 1 or 0
-    end
-    carry = (res >= unit * 16) and 1 or 0
-    if sub and res < 0 then carry = 0 end
-    unit = unit * 16
-  end
-  return res % top, carry, vflag
-end
 -- exact port of the documented nibble algorithm (see DEVNOTES) for 8 and 16 bit
 local function dec8(a, b, c, sub)
   if sub then
@@ -536,7 +506,6 @@ local function dec8(a, b, c, sub)
   return r % 256, (r > 0xFF) and 1 or 0, vf
 end
 local function dec16(a, b, c, sub)
-  local function lowbits(x, m) return x % m end
   if sub then
     b = 65535 - b
     local r = a % 16 + b % 16 + c

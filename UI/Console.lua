@@ -86,10 +86,8 @@ function FA.NewConsole(main, M, db)
   cartLabel:SetTextColor(0.98, 0.9, 0.47, 1)
   parts.cartLabel = cartLabel
   local cartTitle, cartY = nil, -A.cartRest   -- top of the cartridge, design units below the deck top
-  C.cartY = cartY
 
   local function placeCart()
-    C.cartY = cartY
     if not cartTitle then cartF:Hide(); return end
     local p = A.parts.cart
     local vis = min(p.h, SLOT_LINE - cartY)

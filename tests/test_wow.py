@@ -33,6 +33,10 @@ btns = fa_env.ShelfLib(G)
 shelf_titles = btns.keys()
 print('on the shelf:', sorted(shelf_titles))
 assert sorted(shelf_titles) == sorted(games), 'library is missing games'
+# the games below come from tests/make_wow_pack.sh; without them most of this test would be skipped
+_need = ['high-hopes', 'spritecans', 'scroll', 'StarWars', 'WaveHDMA', 'HiColor575Myst']
+_missing = [t for t in _need if t not in shelf_titles]
+assert not _missing, 'missing test games %s: build them with sh tests/make_wow_pack.sh' % _missing
 
 R, Gc, B = [np.array([FA.PaletteRGB[k][i] for i in range(64)]) for k in (1, 2, 3)]
 def rebuild():

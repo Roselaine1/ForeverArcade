@@ -97,6 +97,7 @@ PLAYER_REGEN_DISABLED).
     python3 tests/batch.py             # pixel comparison vs the cynes reference emulator
     node tests/convert_node.js /tmp/g.zip <game>[::Title][::cover.tga] ... && (unzip to /tmp/fa_addons)
                                        # letter packs; --single first makes old one-folder-per-game addons
+    sh tests/make_wow_pack.sh                  # the test games, from the public ROMs next to the repo
     python3 tests/test_wow.py /tmp/fa_addons   # mocked WoW client end to end (NES + SNES)
     node tests/test_packs_node.js; node tests/test_covers_node.js   # converter CORE: packs, covers, libretro
     python3 tests/test_packs_wow.py; python3 tests/test_shelf.py     # addon: reading packs, the cover shelf
@@ -340,3 +341,7 @@ after every frame. Measured in desktop Lua 5.1:
 - SNES sound: stereo files (pan buckets), PMON. Graphics: offset-per-tile, SA-1/Super FX/DSP-1.
 - MMC5 vertical split, FDS (needs the user's own BIOS), rewind.
 - Other systems (Game Boy etc.) as extra cores in the same addon.
+
+## Code checks
+
+Every push runs `.github/workflows/checks.yml`: `python3 tests/checks/lua51_check.py .` (nothing newer than the game's Lua 5.1), `luacheck .` (unused variables and functions; settings in `.luacheckrc`), `python3 tests/checks/dead_exports.py . tests snestools tools` (functions shared between files that nothing calls), then the tests above, the end-to-end one included (it clones the public test ROMs). The check scripts are copies: the one copy lives in StealthCombatUI's `shared/` folder, and `shared/sync.py` updates them here.

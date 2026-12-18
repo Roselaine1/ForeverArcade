@@ -14,3 +14,5 @@
 /spike export-ignore
 /docs export-ignore
 /converter export-ignore
+/.luacheckrc export-ignore
+/.deadexports-allow export-ignore

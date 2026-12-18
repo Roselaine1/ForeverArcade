@@ -162,7 +162,7 @@ function FA.NewSNES(rom)
   local fmt = string.format
   -- walks BRR blocks from addr until the END flag; returns bytes, block count, last header, pages used
   local function walkBRR(addr, bytes, pages)
-    local blocks, hdr = 0, 0
+    local blocks, hdr = 0
     repeat
       hdr = aram[addr]
       for i = 0, 8 do
@@ -226,7 +226,6 @@ function FA.NewSNES(rom)
     sampleCache[key] = c
     return c
   end
-  snes.sampleInfo = sampleInfo
   local function sndPush(ev)
     local n = snd.n + 1
     if n > 1024 then n = 1 end -- nobody is listening: start over rather than grow

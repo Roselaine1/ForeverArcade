@@ -28,7 +28,6 @@ function FA.NewAPU()
     c.duty, c.swEn, c.swP, c.swNeg, c.swShift, c.swReload, c.swDiv = 0, false, 0, false, 0, false, 0
   end
   A.n.mode, A.n.period = 0, 0
-  apu.state = A
 
   local function sweepTarget(c, i)
     local change = floor(c.timer / 2 ^ c.swShift)

@@ -1,0 +1,36 @@
+# Made by StealthCombatUI/shared/sync.py: edit it there, not here.
+name: Code checks
+on: [push, pull_request]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1 and luacheck
+        run: |
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q lua5.1 luarocks >/dev/null
+          sudo luarocks install luacheck >/dev/null
+      - name: Only Lua 5.1 (the game's Lua), nothing newer
+        run: python3 tests/checks/lua51_check.py .
+      - name: No unused variables or functions
+        run: luacheck . -q
+      - name: No shared functions that nothing calls
+        run: python3 tests/checks/dead_exports.py . tests snestools tools
+      - name: Set up the tests
+        run: |
+          pip install -q lupa cynes numpy pillow
+          git clone -q --depth 1 https://github.com/christopherpow/nes-test-roms ../nes-test-roms
+          git clone -q --depth 1 https://github.com/PeterLemon/SNES ../snes-tests
+      - name: Test (python3 tests/test_nestest.py)
+        run: python3 tests/test_nestest.py
+      - name: Test (python3 tests/test_packs_wow.py)
+        run: python3 tests/test_packs_wow.py
+      - name: Test (python3 tests/test_shelf.py)
+        run: python3 tests/test_shelf.py
+      - name: Test (python3 tests/test_mock_layout.py)
+        run: python3 tests/test_mock_layout.py
+      - name: Test (python3 tests/test_art.py)
+        run: python3 tests/test_art.py
+      - name: Test (sh tests/make_wow_pack.sh && python3 tests/test_wow.py /tmp/fa_addons)
+        run: sh tests/make_wow_pack.sh && python3 tests/test_wow.py /tmp/fa_addons
