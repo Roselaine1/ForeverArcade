@@ -52,11 +52,9 @@ local SYS = {
   SNES = { name = "SNES", BTN = FA.SBTN, ORDER = SNES_ORDER, PAD = SNES_PAD, key = "sbinds", key2 = "sbinds2",
            def = SNES_BINDS, def2 = SNES_BINDS2, sound = true, zapper = false },
 }
-FA.Systems = SYS
 local sys = SYS.NES -- system of the running game (NES when nothing runs)
 
 local function Print(msg) DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffForever Arcade|r: " .. msg) end
-FA.Print = Print
 
 -- ---------------------------------------------------------------- serialisation
 -- Byte arrays (0-based tables of 0-255) are stored as hex strings to keep SavedVariables small.

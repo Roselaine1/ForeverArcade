@@ -310,7 +310,7 @@ def({ 5 }, "MMC5", function(m, H, R)
   local offA = { [0] = 0, 0, 0, 0, 0, 0, 0, 0 }
   local offB = { [0] = 0, 0, 0, 0, 0, 0, 0, 0 }
   local io = m.chrOff
-  local prgRam, prg = m.prgRam, m.prg
+  local prgRam = m.prgRam
   m.exUpper = 0
 
   local function chrA()

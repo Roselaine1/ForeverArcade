@@ -3,7 +3,7 @@
 -- volume knob. Your own Ambience settings come back when the TV closes, at logout, or at
 -- the next login after a crash (they're kept in ForeverArcadeDB.savedCV meanwhile).
 -- Tides Aloft does the same with its own sliders.
-local ADDON, FA = ...
+local _, FA = ...
 local floor = math.floor
 FA.SOUND_CHANNEL = "Ambience"
 local CV = { "Sound_AmbienceVolume", "Sound_EnableAmbience" }

@@ -469,7 +469,6 @@ local function gen(peek, pb, pc, e, mf, xf, df, maxLen, ram)
   if not done then w(ret(pc)) end
   return concat(out, "\n"), lastAddr, count
 end
-FA.Gen65816 = gen
 
 -- ------------------------------------------------------------------ runtime helpers
 local function band16(a, b)

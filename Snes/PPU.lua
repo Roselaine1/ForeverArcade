@@ -286,7 +286,6 @@ function FA.NewSnesPPU()
   local mainC, mainZ, mainL = {}, {}, {}
   local mathL = {}
   local subC, subZ, subL = {}, {}, {}
-  local maskT = {} -- per-layer window masks for the current line (nil = no window)
   local tmpC, tmpP = {}, {}
   for x = 0, 255 do tmpC[x] = 0; tmpP[x] = 0 end
   for x = 0, 255 do mainC[x] = 0; mainZ[x] = 0; mainL[x] = 6; subC[x] = 0; subZ[x] = 0; subL[x] = 6 end
@@ -845,7 +844,6 @@ function FA.NewSnesPPU()
     local sub_ = cgadsub >= 128
     local half = cgadsub % 128 >= 64
     local direct = cgwsel % 2 == 1 and (mode == 3 or mode == 4 or mode == 7)
-    local backdrop = cgram[0]
     local dbase = row * 32
     -- common case: no colour math, no clipping, full brightness. Backdrop pixels hold index 0 = cgram[0].
     if not mathOn and not hiresOut and not direct and bright == 15 and clipMode == 0 then

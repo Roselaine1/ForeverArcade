@@ -4,8 +4,8 @@
 -- Sizes are design units (see UI/ConsoleArt.lua, drawn by tools/build_console_art.py);
 -- the TV (UI/Monitor.lua) says how many window units one design unit is (b).
 -- Nothing here runs every frame except while the cartridge moves or a message is shown.
-local ADDON, FA = ...
-local floor, max, min = math.floor, math.max, math.min
+local _, FA = ...
+local max, min = math.max, math.min
 
 local INK = { beige = { 84, 78, 66 }, charcoal = { 196, 198, 204 }, black = { 176, 178, 184 } }
 local BADGE = { beige = { { 96, 90, 76 }, { 235, 228, 205 } }, charcoal = { { 156, 158, 164 }, { 28, 29, 31 } },

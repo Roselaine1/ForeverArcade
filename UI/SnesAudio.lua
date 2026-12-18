@@ -10,7 +10,7 @@
 -- Echo is a linear filter, so each note's echo can be rendered on its own and the results add up the
 -- same way the console's single echo buffer would. Notes a pack doesn't have yet stay silent and are
 -- recorded for the next pack build.
-local ADDON, FA = ...
+local _, FA = ...
 local floor, log, max, abs = math.floor, math.log, math.max, math.abs
 local fmt = string.format
 

@@ -671,7 +671,6 @@ function FA.NewSNES(rom)
   end
 
   function snes.frame(render)
-    local st = cpu.st
     frameStart = lineTarget
     spcBase = spc.cycles()
     io.rdnmi = 0

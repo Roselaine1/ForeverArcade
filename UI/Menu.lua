@@ -1,6 +1,6 @@
 -- Right-click menu: WoW's own context menu where the client has it, else a plain list.
 -- Entries: { title = "..." } | { divider = true } | { text, fn } | { check = true, text, get, fn }.
-local ADDON, FA = ...
+local _, FA = ...
 
 local plain
 local function PlainMenu(owner, list)
