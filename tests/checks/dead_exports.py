@@ -13,6 +13,7 @@ signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 
 DEF = re.compile(r'^\s*(?:function\s+([A-Za-z_][\w]*)[.:]([A-Za-z_]\w*)\s*\(|([A-Za-z_][\w]*)\.([A-Za-z_]\w*)\s*=[^=])')
 
+KIT = {'Hidden.lua'}  # shared/kit files, copied into several addons
 SKIP = {'.git', 'tests', 'test', 'dev', 'tools', 'spike', 'snestools', 'node_modules', 'build', 'vendor'}  # vendor: other people's code
 
 def lua_files(d, skip=True):
@@ -33,8 +34,8 @@ def main():
     for p in lua_files(addon):
         raw = p.read_text(encoding='utf-8', errors='replace')
         texts[p] = strip_comments(raw)
-        if re.search(r'generated|do not edit', raw[:400], re.I):
-            continue  # made by a script: counts as a user of names, defines nothing to clean by hand
+        if re.search(r'generated|do not edit', raw[:400], re.I) or p.name in KIT:
+            continue  # made by a script, or the shared kit (not every addon uses all of it): uses only
         rawlines = raw.split('\n')
         for i, line in enumerate(texts[p].split('\n'), 1):
             m = DEF.match(line)
